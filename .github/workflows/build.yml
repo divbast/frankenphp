@@ -58,7 +58,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@1c947f6094da13ce5ed4e26122ed2e010cd6fb45 # v5.13.0
+    uses: divbast/ci/.github/workflows/lint.yml@a9b9ce08716e8a3b34aa1d5e80b5819f15b801e4 # v5.16.0
     permissions:
       contents: read
 
