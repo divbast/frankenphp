@@ -25,7 +25,7 @@ ARG VULCAIN_VERSION=v1.4.6
 # unchecked nightly binary on every build. Its v3 branch has no tags, so
 # Renovate follows the branch head by commit. build/pinned-spc.sh checks it
 # ran.
-ARG SPC_COMMIT=daabcaff45edd084c3a69bd571c6bae71114a7c0
+ARG SPC_COMMIT=06d1cde66e608a0f1bae707ca3e8b3a7add1dc92
 # xcaddy, which writes the binary's main module and runs its build. spc
 # would otherwise install it from its master branch on most builds, as the
 # build stage below says. build/pinned-versions.sh checks the xcaddy that
