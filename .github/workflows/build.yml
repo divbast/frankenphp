@@ -59,6 +59,12 @@ jobs:
   lint:
     name: lint
     uses: divbast/ci/.github/workflows/lint.yml@9fd27bfc27a20a5761b34d6a37ecb10cfe2b7dcd # v5.29.0
+    with:
+      # `docker build --check` reads the libaom stage's Docker Hardened
+      # Image, and dhi.io answers nothing without a login.
+      dhi-username: ${{ vars.DHI_USERNAME }}
+    secrets:
+      DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
     permissions:
       contents: read
 
