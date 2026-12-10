@@ -272,4 +272,6 @@ this project's one record of LLM involvement.
 - A test that has never failed proves nothing. When adding a check, see it
   fail before trusting it
 - REUSE-compliant SPDX headers on every file, and a `.license` sidecar for
-  JSON and testdata; licence is **BSD-2-Clause**
+  JSON and testdata; licence is **BSD-2-Clause**, except an upstream file
+  kept verbatim as testdata, whose sidecar names upstream's licence and
+  copyright, as `build/testdata/craft/1.14.1.yml.license` does
