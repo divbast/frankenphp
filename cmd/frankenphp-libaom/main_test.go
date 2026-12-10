@@ -39,9 +39,12 @@ func TestRun(t *testing.T) {
 		// args replaces the default -craft <file> -floor floor; the
 		// string CRAFT in it stands for the file.
 		args []string
-		// A passing run that adds the entry adds line just below the
-		// line after, and changes no other line but blank ones. With
-		// after empty a passing run leaves the file as it was.
+		// added says a passing run adds the entry. With after set it adds
+		// line just below the line after, and changes no other line but
+		// blank ones; with after empty only YAML's reading of the result
+		// is checked. A passing run that adds nothing leaves the file as
+		// it was.
+		added       bool
 		after, line string
 		wantCode    int
 		wantStdout  string
@@ -49,6 +52,7 @@ func TestRun(t *testing.T) {
 	}{
 		{
 			name:       "1.13.6-no-key-added",
+			added:      true,
 			fixture:    craftNoKey,
 			after:      "  custom-local: []",
 			line:       "  custom-git: [" + entry + "]",
@@ -56,6 +60,7 @@ func TestRun(t *testing.T) {
 		},
 		{
 			name:       "1.14.0-list-added",
+			added:      true,
 			fixture:    craftList,
 			after:      `    - "ext-xlswriter:master:https://github.com/viest/php-ext-xlswriter.git"`,
 			line:       "    - " + entry,
@@ -98,6 +103,7 @@ func TestRun(t *testing.T) {
 		},
 		{
 			name:    "flow-list-with-comments-added",
+			added:   true,
 			fixture: craftNoKey,
 			edits: [][2]string{{"  retry: 5\n", "  retry: 5\n  custom-git: [\n" +
 				"    # first\n    " + apcu + ", # trailing\n" +
@@ -113,6 +119,7 @@ func TestRun(t *testing.T) {
 		},
 		{
 			name:       "block-list-comment-above-first-added",
+			added:      true,
 			fixture:    craftList,
 			edits:      [][2]string{{"  custom-git:\n", "  custom-git:\n    # first\n"}},
 			after:      `    - "ext-xlswriter:master:https://github.com/viest/php-ext-xlswriter.git"`,
@@ -264,7 +271,7 @@ func TestRun(t *testing.T) {
 
 			got := read(t, craft)
 			switch {
-			case tt.wantCode != 0 || (tt.after == "" && !strings.Contains(tt.name, "-added")):
+			case tt.wantCode != 0 || !tt.added:
 				// A failure writes nothing, and a kept entry needs no
 				// write.
 				if got != before {

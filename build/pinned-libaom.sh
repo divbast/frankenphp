@@ -41,9 +41,10 @@ if ((FAILED)); then
 	exit 1
 fi
 
-# The ref in each libaom:<ref>:<url> entry on a line that is no comment.
-# frankenphp-libaom left exactly one.
-refs=$(grep -vE '^[[:space:]]*#' "${CRAFT_YML}" | grep -oE "[\"'[:space:],[]libaom:[^:\"']+:" | cut -d: -f2 || true)
+# The ref in each libaom:<ref>:<url> entry, with every comment cut off
+# first: a whole-line one, and a trailing one, which YAML starts with a #
+# after a space. frankenphp-libaom left exactly one.
+refs=$(sed -E 's/(^|[[:space:]])#.*$//' "${CRAFT_YML}" | grep -oE "[\"'[:space:],[]libaom:[^:\"']+:" | cut -d: -f2 || true)
 count=$(grep -c . <<<"${refs}" || true)
 if ((count != 1)); then
 	fail "${CRAFT_YML} names libaom ${count} times under custom-git, want once: frankenphp-libaom did not run on it, or it is not the craft.yml spc read."

@@ -6,6 +6,7 @@ package build
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -194,6 +195,70 @@ func TestContainerfileLibaomStage(t *testing.T) {
 	for _, unwanted := range []string{"cmd/frankenphp-libaom", "go-xcaddy/bin/go\" build", "go-xcaddy/bin/go\" \"$@\""} {
 		if strings.Contains(rest, unwanted) {
 			t.Errorf("the stages after libaom still build the command: they name %q", unwanted)
+		}
+	}
+}
+
+// TestContainerfileGoAtLeastGoMod holds the libaom stage's Go to go.mod's
+// go line. The stage builds with GOTOOLCHAIN=local, so a go.mod that asks
+// for a newer Go than the image holds fails there, deep in a build; here it
+// fails in the tests, before a go.mod bump lands ahead of the image's.
+func TestContainerfileGoAtLeastGoMod(t *testing.T) {
+	t.Parallel()
+
+	image := regexp.MustCompile(`(?m)^FROM \S+ dhi\.io/golang:(\d+(?:\.\d+){1,2})-\S+ AS libaom$`).FindStringSubmatch(read(t, "../Containerfile"))
+	if image == nil {
+		t.Fatal("Containerfile has no libaom stage FROM dhi.io/golang:<version>-…")
+	}
+	mod := regexp.MustCompile(`(?m)^go (\d+(?:\.\d+){1,2})$`).FindStringSubmatch(read(t, "../go.mod"))
+	if mod == nil {
+		t.Fatal("go.mod has no go line")
+	}
+	if goVersionLess(t, image[1], mod[1]) {
+		t.Errorf("the libaom stage's dhi.io/golang:%s is older than go.mod's go %s: with GOTOOLCHAIN=local its build would fail; move the image first", image[1], mod[1])
+	}
+}
+
+// goVersionLess reports whether Go version a, X.Y or X.Y.Z, is older than b.
+func goVersionLess(t *testing.T, a, b string) bool {
+	t.Helper()
+
+	parts := func(v string) [3]int {
+		var p [3]int
+		for i, s := range strings.Split(v, ".") {
+			n, err := strconv.Atoi(s)
+			if err != nil {
+				t.Fatalf("Go version %q: %v", v, err)
+			}
+			p[i] = n
+		}
+		return p
+	}
+	x, y := parts(a), parts(b)
+	for i := range x {
+		if x[i] != y[i] {
+			return x[i] < y[i]
+		}
+	}
+	return false
+}
+
+func TestGoVersionLess(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		a, b string
+		want bool
+	}{
+		{"1.27.4", "1.27.4", false},
+		{"1.27.4", "1.27.5", true},
+		{"1.27.10", "1.27.9", false},
+		{"1.27", "1.27.0", false},
+		{"1.27.4", "1.28", true},
+		{"1.28.0", "1.27.9", false},
+	} {
+		if got := goVersionLess(t, tt.a, tt.b); got != tt.want {
+			t.Errorf("goVersionLess(%q, %q) = %t, want %t", tt.a, tt.b, got, tt.want)
 		}
 	}
 }

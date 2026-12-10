@@ -405,6 +405,18 @@ func TestPinnedLibaom(t *testing.T) {
 			want:   []string{"names libaom 0 times"},
 		},
 		{
+			// A trailing comment naming libaom is no entry either.
+			name:   "craft-trailing-comment-names-libaom",
+			mutate: craftEdit("  custom-local: []\n", "  custom-local: [] # was \"libaom:main:https://aomedia.googlesource.com/aom\"\n"),
+			say:    "dev-" + libaomTag + "+",
+		},
+		{
+			// The entry itself, with a trailing comment, still counts.
+			name:   "craft-entry-with-trailing-comment",
+			mutate: craftEdit(`    - "libaom:v3.15.3:https://aomedia.googlesource.com/aom"`+"\n", `    - "libaom:v3.15.3:https://aomedia.googlesource.com/aom" # pinned`+"\n"),
+			say:    "dev-" + libaomTag + "+",
+		},
+		{
 			name:   "craft-names-libaom-twice",
 			mutate: craftEdit("  # build-static.sh", "    - \"libaom:main:https://aomedia.googlesource.com/aom\"\n  # build-static.sh"),
 			want:   []string{"names libaom 2 times"},
