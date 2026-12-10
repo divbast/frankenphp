@@ -73,8 +73,8 @@ Every app's binary is built by one `Containerfile` from the same pins:
 - xcaddy, which writes the binary's main module and runs its build, by
   version;
 - static-php-cli (spc), which builds PHP and its C libraries, by commit;
-- libaom, the AV1 codec LibreSpeed's gd brings in through libavif, by AOM
-  release tag.
+- libaom, the AV1 codec LibreSpeed's gd brings in through libavif, by the
+  oldest AOM release tag spc may clone.
 
 The builder is pinned by release tag and digest. Upstream rebuilds the
 newest release's tags every night until its next release, so digest updates
@@ -84,15 +84,18 @@ never waits on the builder.
 
 `build/pinned-versions.sh`, `build/pinned-libaom.sh` and
 `build/pinned-spc.sh` fail the build if the binary or the xcaddy that built
-it disagrees with a pin, if spc cloned libaom at anything but the tag, or
-if anything but the pinned spc ran.
+it disagrees with a pin, if spc cloned libaom at anything but the tag
+`craft.yml` names, or if anything but the pinned spc ran.
 
 spc would otherwise install xcaddy from its master branch on most builds,
 whenever it unpacks a newer Go than the builder image holds, and clone
 libaom at the head of its main branch. So the Containerfile unpacks spc's
 Go package before the build and installs the pinned xcaddy over the one spc
-built there, which spc then leaves alone, and adds a line to `craft.yml`
-that tells spc to clone libaom at the tag.
+built there, which spc then leaves alone. `cmd/frankenphp-libaom` then
+edits the builder's `craft.yml` as YAML: when it already tells spc to
+clone libaom at an AOM release no older than the pinned one, as the
+builder's own does from 1.14.1, it keeps that entry, fails the build on an
+older one, and otherwise adds an entry for the pinned tag.
 
 What differs per app lives in `apps/<app>.env`: the PHP extensions and extra
 libraries to build, and the exact list of modules the binary must load,
@@ -112,7 +115,8 @@ The pins do not fix every input. spc chooses these while the build runs:
     libwebp, libxml2, openssl, watcher, xz and zlib.
 
 Of the libraries the two apps build, libaom (LibreSpeed's) comes from the
-tag above instead, and sqlite (both) and bzip2 (LibreSpeed's) from fixed
+tag `craft.yml` names instead, the pinned one or a newer one the builder
+names, and sqlite (both) and bzip2 (LibreSpeed's) from fixed
 URLs in spc's config. bzip2's config also names a `source-mirror`,
 sourceware's directory listing, which spc falls back on only when the
 primary URL fails; the mirror takes the newest `bzip2-*.tar.gz` it lists,

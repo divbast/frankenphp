@@ -54,7 +54,7 @@ this project's one record of LLM involvement.
   or the xcaddy that built it, disagrees with a pin, because Go's minimum
   version selection lifts a module above its pin without a word, and reads
   a replaced module as its replacement; `build/pinned-libaom.sh` fails it
-  if spc cloned libaom at anything but `LIBAOM_TAG`, and
+  if spc cloned libaom at anything but the tag `craft.yml` names, and
   `build/pinned-spc.sh` if anything but the pinned spc ran. Renovate moves
   the builder, Caddy and the plugins as one `frankenphp` group, spc in a
   pull request of its own, at most once a day, and xcaddy and libaom each
@@ -64,10 +64,16 @@ this project's one record of LLM involvement.
   package, and builds xcaddy from master into it, whenever the Go it
   fetched is not the one already unpacked; the Containerfile unpacks it
   first and installs `XCADDY_VERSION` over spc's xcaddy, and the craft run
-  leaves the package alone because its `.spc-hash` matches. The libaom tag
-  reaches spc as an entry `build/libaom-craft.sh` adds under `custom-git`
-  in `craft.yml`: into the builder's own list when it has one, and
-  otherwise as a key of its own. spc ignores the entry without a word if
+  leaves the package alone because its `.spc-hash` matches. libaom's tag
+  reaches spc as an entry under `custom-git` in `craft.yml`, which
+  `cmd/frankenphp-libaom` edits as YAML at build time, inside the builder,
+  where alone that file exists; it commits nothing. `LIBAOM_TAG` is a
+  floor: the builder's own entry, as 1.14.1 ships one, is kept when it
+  names an AOM release no older than the floor, an older one or a branch
+  fails the build, and with no entry it adds one at `LIBAOM_TAG`, into
+  the builder's list or as a key of its own. The builder has no Go on its
+  PATH, so the command is built there with spc's go-xcaddy Go, which the
+  step before has unpacked. spc ignores the entry without a word if
   the name in it is not a package it downloads. `custom-git` takes a tag
   or a branch, never a commit, since spc clones it with
   `git clone --branch`. The go-xcaddy step writes spc's download cache
@@ -93,8 +99,9 @@ this project's one record of LLM involvement.
   binary is built, not every input to it. spc takes the Go toolchain as the
   newest release go.dev lists; openssl, zlib and most other libraries from
   the newest GitHub release or tag that matches; and libiconv from GNU's
-  file listing. Of the libraries the apps build, libaom comes from
-  `LIBAOM_TAG`, and sqlite and bzip2 from fixed URLs in spc's config;
+  file listing. Of the libraries the apps build, libaom comes from the
+  tag `craft.yml` names, `LIBAOM_TAG` or newer, and sqlite and bzip2 from
+  fixed URLs in spc's config;
   bzip2's config also names a `source-mirror`, sourceware's listing, which
   spc uses only if the primary URL fails, and takes the newest bzip2 there.
   The floating libraries are listed per app in README.md, read from the
@@ -252,10 +259,12 @@ this project's one record of LLM involvement.
 
 ## Code quality
 
-- Go for anything that is not simple, stdlib only, under divbast/ci's
-  `golangci.yml`. Bash only where it stays under 30 lines, except the
+- Go for anything that is not simple, under divbast/ci's `golangci.yml`:
+  the standard library, and `go.yaml.in/yaml/v4` for YAML, which
+  `cmd/frankenphp-libaom` edits as a node tree so upstream's keys and
+  comments stay. Bash only where it stays under 30 lines, except the
   scripts under `build/` that run inside the Containerfile's stages, the
-  checks and `libaom-craft.sh`, which stay bash under ShellCheck
+  checks, which stay bash under ShellCheck
   `enable=all` and shfmt, each run by `build/checks_test.go` against
   fixtures with every failure path seen failing
 - Every gate is an error. Any suppression carries its justification on the

@@ -109,3 +109,38 @@ func TestContainerfileExpectationsAfterBuild(t *testing.T) {
 		}
 	}
 }
+
+// TestContainerfileLibaomFloor holds libaom's pin to where it acts:
+// frankenphp-libaom edits the builder's craft.yml before build-static.sh
+// renders it, with LIBAOM_TAG as the floor, and pinned-libaom.sh reads the
+// craft.yml build-static.sh rendered, the one spc read, after the build.
+// Run on any other file, either step would check or change nothing spc
+// sees.
+func TestContainerfileLibaomFloor(t *testing.T) {
+	t.Parallel()
+
+	lines := strings.Split(read(t, "../Containerfile"), "\n")
+	at := func(line string) int {
+		t.Helper()
+		i := slices.Index(lines, line)
+		if i < 0 {
+			t.Fatalf("Containerfile has no line %q", line)
+		}
+		if j := slices.Index(lines[i+1:], line); j >= 0 {
+			t.Fatalf("Containerfile has %q at lines %d and %d, want once", line, i+1, i+j+2)
+		}
+		return i
+	}
+
+	floor := at("ARG LIBAOM_TAG")
+	edit := at(`RUN /tmp/frankenphp-libaom/frankenphp-libaom -craft /go/src/app/craft.yml -floor "${LIBAOM_TAG}"`)
+	built := at("    /go/src/app/build-static.sh")
+	checked := at("RUN SPC_CACHE=/go/src/app/dist/downloads/.cache.json \\")
+	if floor > edit || edit > built || built > checked {
+		t.Errorf("Containerfile orders ARG LIBAOM_TAG (line %d), frankenphp-libaom (line %d), build-static.sh (line %d) and pinned-libaom.sh (line %d); want them in that order",
+			floor+1, edit+1, built+1, checked+1)
+	}
+	if want := []string{"    CRAFT=/go/src/app/dist/craft.yml \\", "    /tmp/pinned-libaom.sh"}; len(lines) < checked+3 || !slices.Equal(lines[checked+1:checked+3], want) {
+		t.Errorf("Containerfile:%d does not run pinned-libaom.sh with the rendered craft.yml as CRAFT, as %q", checked+1, want)
+	}
+}
