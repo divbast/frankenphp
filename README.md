@@ -74,7 +74,10 @@ Every app's binary is built by one `Containerfile` from the same pins:
   version;
 - static-php-cli (spc), which builds PHP and its C libraries, by commit;
 - libaom, the AV1 codec LibreSpeed's gd brings in through libavif, by the
-  oldest AOM release tag spc may clone.
+  oldest AOM release tag spc may clone;
+- the `dhi.io/golang` `-dev` image, by tag and digest, which builds
+  `cmd/frankenphp-libaom`, the command that sets libaom's tag in
+  `craft.yml`. It builds nothing that goes into the binary.
 
 The builder is pinned by release tag and digest. Upstream rebuilds the
 newest release's tags every night until its next release, so digest updates
@@ -91,8 +94,9 @@ spc would otherwise install xcaddy from its master branch on most builds,
 whenever it unpacks a newer Go than the builder image holds, and clone
 libaom at the head of its main branch. So the Containerfile unpacks spc's
 Go package before the build and installs the pinned xcaddy over the one spc
-built there, which spc then leaves alone. `cmd/frankenphp-libaom` then
-edits the builder's `craft.yml` as YAML: when it already tells spc to
+built there, which spc then leaves alone. `cmd/frankenphp-libaom`, built
+in a stage of its own from Docker Hardened Images' Go, pinned by tag and
+digest, then edits the builder's `craft.yml` as YAML: when it already tells spc to
 clone libaom at an AOM release no older than the pinned one, as the
 builder's own does from 1.14.1, it keeps that entry, fails the build on an
 older one, and otherwise adds an entry for the pinned tag.
@@ -257,6 +261,21 @@ just setup                            # divbast/ci at the pinned commit, and the
 GITHUB_TOKEN=… just build-app baikal  # localhost/frankenphp:baikal; the token is below
 just ci                               # every gate; run it before committing
 ```
+
+### A login for dhi.io
+
+The stage that builds `cmd/frankenphp-libaom` starts from
+`dhi.io/golang`, a Docker Hardened Image, and dhi.io answers nothing
+without a login, so `just build-app` and `just lint`'s
+`docker build --check` need Docker logged in to it first:
+
+```sh
+docker login dhi.io
+```
+
+In CI the build legs, the lint and Renovate log in with the repository's
+`DHI_USERNAME` variable and `DHI_TOKEN` secret, which divbast/infra
+writes. A pull request from a fork gets no secrets, so it cannot build.
 
 ### A token for local builds
 

@@ -72,8 +72,14 @@ this project's one record of LLM involvement.
   names an AOM release no older than the floor, an older one or a branch
   fails the build, and with no entry it adds one at `LIBAOM_TAG`, into
   the builder's list or as a key of its own. The builder has no Go on its
-  PATH, so the command is built there with spc's go-xcaddy Go, which the
-  step before has unpacked. spc ignores the entry without a word if
+  PATH, so the command is built, static and for the target's
+  architecture, in the `libaom` stage from `dhi.io/golang`'s `-dev`
+  image, pinned by tag and digest, which Renovate moves; the build stage
+  copies the binary in. dhi.io answers nothing without a login, so every
+  job that builds or lints the Containerfile, and Renovate, log in with
+  `DHI_USERNAME` and `DHI_TOKEN`, which divbast/infra writes; never build
+  it with spc's go-xcaddy Go, which no pin holds. spc ignores the entry
+  without a word if
   the name in it is not a package it downloads. `custom-git` takes a tag
   or a branch, never a commit, since spc clones it with
   `git clone --branch`. The go-xcaddy step writes spc's download cache

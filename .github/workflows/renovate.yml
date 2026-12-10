@@ -43,10 +43,14 @@ jobs:
     uses: divbast/ci/.github/workflows/renovate.yml@9fd27bfc27a20a5761b34d6a37ecb10cfe2b7dcd # v5.29.0
     with:
       automerge: ${{ vars.FRANKENPHP_AUTOMERGE == 'enabled' }}
+      # The Containerfile's libaom stage builds on a Docker Hardened Image,
+      # whose tags and digests dhi.io shows only to a login.
+      dhi-username: ${{ vars.DHI_USERNAME }}
     # The App's key lives in this repository's `renovate` environment, and a
     # called workflow sees an environment secret only when its caller passes
-    # it by name.
+    # it by name. DHI_TOKEN is a repository secret.
     secrets:
       RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+      DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
     # Renovate works through the App's token; GITHUB_TOKEN needs nothing.
     permissions: {}

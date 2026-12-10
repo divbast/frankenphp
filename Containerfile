@@ -39,6 +39,33 @@ ARG XCADDY_VERSION=v0.4.7
 # spc cloned.
 ARG LIBAOM_TAG=v3.15.3
 
+# cmd/frankenphp-libaom, which edits the builder's craft.yml below. The
+# builder has no Go of its own on its PATH, so the command is built here,
+# with a Go pinned by tag and digest, which Renovate moves, rather than with
+# whatever Go spc fetched. dhi.io answers nothing without a login. The -dev
+# image has the shell RUN needs. It runs on the build's own platform and
+# cross-compiles a static binary for the target's architecture, which the
+# build stage copies in. Its module and build caches stay in /tmp, in this
+# stage alone.
+FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS libaom
+ARG TARGETARCH
+COPY go.mod go.sum /tmp/frankenphp-libaom/
+COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
+RUN set -eux; \
+    retry() { \
+        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        "$@"; \
+    }; \
+    run_go() { \
+        env -C /tmp/frankenphp-libaom CGO_ENABLED=0 GOOS=linux \
+            GOARCH="${TARGETARCH:?is unset: BuildKit sets it}" \
+            GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
+            GOPATH=/tmp/go GOCACHE=/tmp/go/cache \
+            go "$@"; \
+    }; \
+    retry run_go mod download go.yaml.in/yaml/v4; \
+    run_go build -trimpath -o /tmp/frankenphp-libaom/frankenphp-libaom ./cmd/frankenphp-libaom
+
 FROM ${BUILDER_IMAGE} AS build
 ARG SPC_COMMIT
 # No WORKDIR: BuildKit stamps the directory one creates with
@@ -98,37 +125,16 @@ RUN set -eux; \
         "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
 # spc reads download-options from craft.yml, and build-static.sh copies
 # every line it does not rewrite, so a libaom entry under custom-git there
-# makes spc clone libaom at that entry's tag. cmd/frankenphp-libaom edits
-# craft.yml as YAML: it keeps the builder's own entry when that names an
-# AOM release no older than LIBAOM_TAG, fails on an older one, and adds an
-# entry at LIBAOM_TAG when there is none. spc ignores such an entry,
-# without a word, when no package it downloads has that name:
-# build/pinned-libaom.sh checks the clone after the build. The builder has
-# no Go on its PATH, so the command is built with the Go of spc's
-# go-xcaddy package, which the step above unpacked; its module cache and
-# build cache go to /tmp and leave the package as it was. Unlike the
-# checks, the command is copied in before the build, whose input it
-# writes; LIBAOM_TAG is declared after it is built, just before the step
-# that reads it.
-COPY go.mod go.sum /tmp/frankenphp-libaom/
-COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
-RUN set -eux; \
-    retry() { \
-        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
-        "$@"; \
-    }; \
-    run_go() { \
-        env -C /tmp/frankenphp-libaom CGO_ENABLED=0 GOTOOLCHAIN=local \
-            GOFLAGS=-mod=readonly \
-            GOROOT="${PKG_ROOT_PATH}/go-xcaddy" \
-            GOPATH=/tmp/frankenphp-libaom-go \
-            GOCACHE=/tmp/frankenphp-libaom-go/cache \
-            "${PKG_ROOT_PATH}/go-xcaddy/bin/go" "$@"; \
-    }; \
-    retry run_go mod download go.yaml.in/yaml/v4; \
-    run_go build -trimpath -o /tmp/frankenphp-libaom/frankenphp-libaom ./cmd/frankenphp-libaom; \
-    chmod -R u+w /tmp/frankenphp-libaom-go; \
-    rm -rf /tmp/frankenphp-libaom-go
+# makes spc clone libaom at that entry's tag. cmd/frankenphp-libaom, built
+# in the libaom stage above, edits craft.yml as YAML: it keeps the
+# builder's own entry when that names an AOM release no older than
+# LIBAOM_TAG, fails on an older one, and adds an entry at LIBAOM_TAG when
+# there is none. spc ignores such an entry, without a word, when no package
+# it downloads has that name: build/pinned-libaom.sh checks the clone after
+# the build. Unlike the checks, the command is copied in before the build,
+# whose input it writes; LIBAOM_TAG is declared after it, just before the
+# step that reads it.
+COPY --from=libaom /tmp/frankenphp-libaom/frankenphp-libaom /tmp/frankenphp-libaom/frankenphp-libaom
 ARG LIBAOM_TAG
 RUN /tmp/frankenphp-libaom/frankenphp-libaom -craft /go/src/app/craft.yml -floor "${LIBAOM_TAG}"
 # Declared after the steps every app shares: RUN sees each ARG as an

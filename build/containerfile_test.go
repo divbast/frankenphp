@@ -4,6 +4,7 @@
 package build
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -142,5 +143,57 @@ func TestContainerfileLibaomFloor(t *testing.T) {
 	}
 	if want := []string{"    CRAFT=/go/src/app/dist/craft.yml \\", "    /tmp/pinned-libaom.sh"}; len(lines) < checked+3 || !slices.Equal(lines[checked+1:checked+3], want) {
 		t.Errorf("Containerfile:%d does not run pinned-libaom.sh with the rendered craft.yml as CRAFT, as %q", checked+1, want)
+	}
+}
+
+// TestContainerfileLibaomStage holds cmd/frankenphp-libaom to a Go pinned
+// by tag and digest. The command is built in its own stage, from DHI's Go
+// -dev image, as a static binary for the target's architecture, and the
+// build stage copies that binary in; nothing builds it with the Go spc
+// fetched, which no pin holds.
+func TestContainerfileLibaomStage(t *testing.T) {
+	t.Parallel()
+
+	lines := strings.Split(read(t, "../Containerfile"), "\n")
+	from := regexp.MustCompile(`^FROM --platform=\$\{BUILDPLATFORM\} dhi\.io/golang:\d+\.\d+\.\d+-debian\d+-dev@sha256:[0-9a-f]{64} AS libaom$`)
+	stage, build := -1, -1
+	for i, line := range lines {
+		switch {
+		case from.MatchString(line):
+			stage = i
+		case line == "FROM ${BUILDER_IMAGE} AS build":
+			build = i
+		}
+	}
+	if stage < 0 || build < 0 || stage > build {
+		t.Fatalf("Containerfile has the libaom stage at line %d and the build stage at line %d; want a libaom stage FROM a digest-pinned dhi.io/golang -dev image on BUILDPLATFORM, before the build stage", stage+1, build+1)
+	}
+	body := strings.Join(lines[stage:build], "\n")
+	for _, want := range []string{
+		"ARG TARGETARCH",
+		"CGO_ENABLED=0",
+		`GOARCH="${TARGETARCH:?is unset: BuildKit sets it}"`,
+		"GOTOOLCHAIN=local",
+		"run_go build -trimpath -o /tmp/frankenphp-libaom/frankenphp-libaom ./cmd/frankenphp-libaom",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the libaom stage lacks %q", want)
+		}
+	}
+	var code []string
+	for _, line := range lines[build:] {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			code = append(code, line)
+		}
+	}
+	rest := strings.Join(code, "\n")
+	const copied = "COPY --from=libaom /tmp/frankenphp-libaom/frankenphp-libaom /tmp/frankenphp-libaom/frankenphp-libaom"
+	if n := strings.Count(rest, copied); n != 1 {
+		t.Errorf("the stages after libaom copy its binary %d times, want once: %q", n, copied)
+	}
+	for _, unwanted := range []string{"cmd/frankenphp-libaom", "go-xcaddy/bin/go\" build", "go-xcaddy/bin/go\" \"$@\""} {
+		if strings.Contains(rest, unwanted) {
+			t.Errorf("the stages after libaom still build the command: they name %q", unwanted)
+		}
 	}
 }
