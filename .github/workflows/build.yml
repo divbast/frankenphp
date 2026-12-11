@@ -58,7 +58,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@9fd27bfc27a20a5761b34d6a37ecb10cfe2b7dcd # v5.29.0
+    uses: divbast/ci/.github/workflows/lint.yml@6d3a075cd25523fdf766eab87147aff21b5e140e # v7.6.0
     with:
       # `docker build --check` reads the libaom stage's Docker Hardened
       # Image, and dhi.io answers nothing without a login.
