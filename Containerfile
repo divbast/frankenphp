@@ -171,13 +171,29 @@ RUN : "${APP:?is empty: pass apps/<app>.env as build arguments, as just build-ap
 # (read-only) access; see README.md, "A token for local builds".
 # Without the secret GITHUB_TOKEN is empty, and spc then sends no token at
 # all.
+# When the build fails, spc prints only which command failed; that
+# command's own output is in its logs, inside this step, which nothing
+# keeps. So a failed build prints the end of each log there is, and exits
+# with build-static.sh's own code. A missing log is skipped rather than
+# handed to tail, whose failure would replace that code under set -e. spc
+# writes the token into its logs as ***.
 RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
     PHP_EXTENSIONS="${PHP_EXTENSIONS}" \
     PHP_EXTENSION_LIBS="${PHP_EXTENSION_LIBS}" \
     PHP_VERSION="${PHP_VERSION}" \
     CADDY_VERSION="${CADDY_VERSION}" \
     XCADDY_ARGS="--with github.com/dunglas/caddy-cbrotli@${CBROTLI_VERSION} --with github.com/dunglas/mercure/caddy@${MERCURE_VERSION} --with github.com/dunglas/vulcain/caddy@${VULCAIN_VERSION}" \
-    /go/src/app/build-static.sh
+    /go/src/app/build-static.sh \
+    || { \
+        rc=$?; \
+        for log in /go/src/app/dist/log/spc.output.log /go/src/app/dist/log/spc.shell.log; do \
+            if [ -f "${log}" ]; then \
+                echo "build-static.sh failed; the last 400 lines of ${log}:" >&2; \
+                tail -n 400 "${log}" >&2; \
+            fi; \
+        done; \
+        exit "${rc}"; \
+    }
 RUN cp "$(ls /go/src/app/dist/frankenphp-linux-*)" /go/src/app/dist/frankenphp
 # Each check is copied in after the build, so that changing one never
 # rebuilds the binary.
