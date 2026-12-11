@@ -32,10 +32,39 @@ ARG SPC_COMMIT=2f8eeec211e1527c4b00df5733c4292a44a5fafb
 # ran.
 ARG XCADDY_VERSION=v0.4.7
 # libaom, which LibreSpeed's gd brings in through libavif. spc's own config
-# clones the head of its main branch, which moves most days. An AOM release
-# tag, never a commit: spc clones it with `git clone --branch`.
-# build/pinned-libaom.sh checks what spc cloned.
+# clones the head of its main branch, which moves most days. The oldest AOM
+# release spc may clone: the builder's craft.yml may name a newer one, which
+# cmd/frankenphp-libaom keeps. An AOM release tag, never a commit: spc
+# clones it with `git clone --branch`. build/pinned-libaom.sh checks what
+# spc cloned.
 ARG LIBAOM_TAG=v3.15.3
+
+# cmd/frankenphp-libaom, which edits the builder's craft.yml below. The
+# builder has no Go of its own on its PATH, so the command is built here,
+# with a Go pinned by tag and digest, which Renovate moves, rather than with
+# whatever Go spc fetched. dhi.io answers nothing without a login. The -dev
+# image has the shell RUN needs. It runs on the build's own platform and
+# cross-compiles a static binary for the target's architecture, which the
+# build stage copies in. Its module and build caches stay in /tmp, in this
+# stage alone.
+FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS libaom
+ARG TARGETARCH
+COPY go.mod go.sum /tmp/frankenphp-libaom/
+COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
+RUN set -eux; \
+    retry() { \
+        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        "$@"; \
+    }; \
+    run_go() { \
+        env -C /tmp/frankenphp-libaom CGO_ENABLED=0 GOOS=linux \
+            GOARCH="${TARGETARCH:?is unset: BuildKit sets it}" \
+            GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
+            GOPATH=/tmp/go GOCACHE=/tmp/go/cache \
+            go "$@"; \
+    }; \
+    retry run_go mod download go.yaml.in/yaml/v4; \
+    run_go build -trimpath -o /tmp/frankenphp-libaom/frankenphp-libaom ./cmd/frankenphp-libaom
 
 FROM ${BUILDER_IMAGE} AS build
 ARG SPC_COMMIT
@@ -96,19 +125,18 @@ RUN set -eux; \
         "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
 # spc reads download-options from craft.yml, and build-static.sh copies
 # every line it does not rewrite, so a libaom entry under custom-git there
-# makes spc clone libaom at LIBAOM_TAG. build/libaom-craft.sh adds it: to
-# the builder's own custom-git list when craft.yml has one, as 1.14.0's
-# does and marks as temporary, since spc's YAML parser refuses a second
-# custom-git key, and otherwise as a custom-git key of its own. It fails
-# on any other shape and on a craft.yml that names libaom itself. spc
-# ignores such an entry, without a word, when no package it downloads has
-# that name: build/pinned-libaom.sh checks the clone after the build.
-# Unlike the checks, the script is copied in before the build, whose input
-# it writes; LIBAOM_TAG is declared after the copy, just before the step
-# that reads it.
-COPY --chmod=0755 build/libaom-craft.sh /tmp/libaom-craft.sh
+# makes spc clone libaom at that entry's tag. cmd/frankenphp-libaom, built
+# in the libaom stage above, edits craft.yml as YAML: it keeps the
+# builder's own entry when that names an AOM release no older than
+# LIBAOM_TAG, fails on an older one, and adds an entry at LIBAOM_TAG when
+# there is none. spc ignores such an entry, without a word, when no package
+# it downloads has that name: build/pinned-libaom.sh checks the clone after
+# the build. Unlike the checks, the command is copied in before the build,
+# whose input it writes; LIBAOM_TAG is declared after it, just before the
+# step that reads it.
+COPY --from=libaom /tmp/frankenphp-libaom/frankenphp-libaom /tmp/frankenphp-libaom/frankenphp-libaom
 ARG LIBAOM_TAG
-RUN CRAFT=/go/src/app/craft.yml /tmp/libaom-craft.sh
+RUN /tmp/frankenphp-libaom/frankenphp-libaom -craft /go/src/app/craft.yml -floor "${LIBAOM_TAG}"
 # Declared after the steps every app shares: RUN sees each ARG as an
 # environment variable, so each would otherwise give those layers a cache
 # key per app. Every RUN below sees them, and the checks read their inputs
@@ -143,13 +171,29 @@ RUN : "${APP:?is empty: pass apps/<app>.env as build arguments, as just build-ap
 # (read-only) access; see README.md, "A token for local builds".
 # Without the secret GITHUB_TOKEN is empty, and spc then sends no token at
 # all.
+# When the build fails, spc prints only which command failed; that
+# command's own output is in its logs, inside this step, which nothing
+# keeps. So a failed build prints the end of each log there is, and exits
+# with build-static.sh's own code. A missing log is skipped rather than
+# handed to tail, whose failure would replace that code under set -e. spc
+# writes the token into its logs as ***.
 RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
     PHP_EXTENSIONS="${PHP_EXTENSIONS}" \
     PHP_EXTENSION_LIBS="${PHP_EXTENSION_LIBS}" \
     PHP_VERSION="${PHP_VERSION}" \
     CADDY_VERSION="${CADDY_VERSION}" \
     XCADDY_ARGS="--with github.com/dunglas/caddy-cbrotli@${CBROTLI_VERSION} --with github.com/dunglas/mercure/caddy@${MERCURE_VERSION} --with github.com/dunglas/vulcain/caddy@${VULCAIN_VERSION}" \
-    /go/src/app/build-static.sh
+    /go/src/app/build-static.sh \
+    || { \
+        rc=$?; \
+        for log in /go/src/app/dist/log/spc.output.log /go/src/app/dist/log/spc.shell.log; do \
+            if [ -f "${log}" ]; then \
+                echo "build-static.sh failed; the last 400 lines of ${log}:" >&2; \
+                tail -n 400 "${log}" >&2; \
+            fi; \
+        done; \
+        exit "${rc}"; \
+    }
 RUN cp "$(ls /go/src/app/dist/frankenphp-linux-*)" /go/src/app/dist/frankenphp
 # Each check is copied in after the build, so that changing one never
 # rebuilds the binary.
@@ -159,7 +203,9 @@ RUN FRANKENPHP_BIN=/go/src/app/dist/frankenphp \
     XCADDY_BIN="${PKG_ROOT_PATH}/go-xcaddy/bin/xcaddy" \
     /tmp/pinned-versions.sh
 COPY --chmod=0755 build/pinned-libaom.sh /tmp/pinned-libaom.sh
-RUN SPC_CACHE=/go/src/app/dist/downloads/.cache.json /tmp/pinned-libaom.sh
+RUN SPC_CACHE=/go/src/app/dist/downloads/.cache.json \
+    CRAFT=/go/src/app/dist/craft.yml \
+    /tmp/pinned-libaom.sh
 COPY --chmod=0755 build/pinned-spc.sh /tmp/pinned-spc.sh
 RUN SPC_SRC=/opt/static-php-cli \
     SPC_WRAPPER=/go/src/app/dist/spc \

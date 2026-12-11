@@ -12,6 +12,7 @@
 # FrankenPHP carry. Each is code the image ships, so none may arrive
 # unnamed, as something's dependency or one of spc's suggestions.
 set -euo pipefail
+shopt -s inherit_errexit
 export LC_ALL=C
 
 BIN="${FRANKENPHP_BIN:-dist/frankenphp}"

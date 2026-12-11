@@ -58,7 +58,13 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@9fd27bfc27a20a5761b34d6a37ecb10cfe2b7dcd # v5.29.0
+    uses: divbast/ci/.github/workflows/lint.yml@6d3a075cd25523fdf766eab87147aff21b5e140e # v7.6.0
+    with:
+      # `docker build --check` reads the libaom stage's Docker Hardened
+      # Image, and dhi.io answers nothing without a login.
+      dhi-username: ${{ vars.DHI_USERNAME }}
+    secrets:
+      DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
     permissions:
       contents: read
 
@@ -109,6 +115,20 @@ jobs:
           restore-keys: |
             buildx-${{ matrix.app }}-${{ matrix.arch }}-${{ hashFiles('Containerfile') }}-
             buildx-${{ matrix.app }}-${{ matrix.arch }}-
+
+      # The libaom stage builds on a Docker Hardened Image, and dhi.io
+      # answers nothing without a login. A fork's pull request has no
+      # secret, and fails here. DHI_TOKEN is a repository secret, as
+      # divbast/infra writes it for every repository that builds on DHI,
+      # not an environment's: this job, which can only read, pulls images
+      # with it and nothing else. The BuildKit container reads the login
+      # through buildx.
+      - name: Log in to dhi.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: dhi.io
+          username: ${{ vars.DHI_USERNAME }}
+          password: ${{ secrets.DHI_TOKEN }} # zizmor: ignore[secrets-outside-env] a repository secret by design, as the comment above says
 
       # The same build arguments as `just build-app`, from the same command
       - name: Build the carrier
