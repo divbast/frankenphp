@@ -46,9 +46,13 @@ func TestRun(t *testing.T) {
 		// it was.
 		added       bool
 		after, line string
-		wantCode    int
-		wantStdout  string
-		wantStderr  string
+		// replaced says a passing run swaps the first string for the
+		// second in the one line that holds it, and changes no other
+		// line but blank ones.
+		replaced   [2]string
+		wantCode   int
+		wantStdout string
+		wantStderr string
 	}{
 		{
 			name:       "1.13.6-no-key-added",
@@ -87,19 +91,29 @@ func TestRun(t *testing.T) {
 			wantStdout: "v3.15.10\n",
 		},
 		{
-			name:       "upstream-below-floor",
+			// The floor wins: an older release entry is replaced in
+			// place, URL kept, and nothing else changes.
+			name:       "upstream-below-floor-replaced",
 			fixture:    craftLibaom,
 			edits:      [][2]string{{"libaom:v3.15.3:", "libaom:v3.14.0:"}},
-			wantCode:   1,
-			wantStderr: "upstream pins libaom v3.14.0, below our floor v3.15.3",
+			replaced:   [2]string{"libaom:v3.14.0:", "libaom:v3.15.3:"},
+			wantStdout: floor + "\n",
 		},
 		{
 			// Compared as numbers: v3.9.9 is below v3.15.3.
-			name:       "upstream-below-floor-numeric",
+			name:       "upstream-below-floor-numeric-replaced",
 			fixture:    craftLibaom,
 			edits:      [][2]string{{"libaom:v3.15.3:", "libaom:v3.9.9:"}},
-			wantCode:   1,
-			wantStderr: "upstream pins libaom v3.9.9, below our floor v3.15.3",
+			replaced:   [2]string{"libaom:v3.9.9:", "libaom:v3.15.3:"},
+			wantStdout: floor + "\n",
+		},
+		{
+			// A floor newer than upstream's entry replaces it.
+			name:       "floor-newer-than-upstream-replaced",
+			fixture:    craftLibaom,
+			args:       []string{"-craft", "CRAFT", "-floor", "v3.15.4"},
+			replaced:   [2]string{"libaom:v3.15.3:", "libaom:v3.15.4:"},
+			wantStdout: "v3.15.4\n",
 		},
 		{
 			name:    "flow-list-with-comments-added",
@@ -271,6 +285,11 @@ func TestRun(t *testing.T) {
 
 			got := read(t, craft)
 			switch {
+			case tt.wantCode == 0 && tt.replaced[0] != "":
+				want := nonBlank(strings.Replace(before, tt.replaced[0], tt.replaced[1], 1))
+				if g := nonBlank(got); !slices.Equal(g, want) {
+					t.Errorf("craft.yml's lines after the run:\n%s\nwant:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
+				}
 			case tt.wantCode != 0 || !tt.added:
 				// A failure writes nothing, and a kept entry needs no
 				// write.

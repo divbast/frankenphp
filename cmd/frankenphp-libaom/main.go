@@ -13,7 +13,10 @@
 //
 // When craft.yml already names libaom, as the builder's own does from
 // 1.14.1, the entry is kept if its tag is the floor or newer, and the file
-// is left as it was. Otherwise an entry
+// is left as it was. An entry at an older release tag is moved to the
+// floor, keeping its URL: the floor wins, since Renovate raises it with
+// each AOM release, and a build must not fail for routine upstream churn.
+// With no entry at all, an entry
 // libaom:<floor>:https://aomedia.googlesource.com/aom is added: to the end
 // of the custom-git list, or as a custom-git key of its own when there is
 // none. The file is edited as YAML, so upstream's other keys and comments
@@ -24,8 +27,8 @@
 //
 //	0  craft.yml names libaom once, at the printed tag
 //	1  craft.yml is unreadable or in a shape this command does not know,
-//	   or names libaom at a ref older than the floor or not a release tag;
-//	   craft.yml is then left as it was
+//	   or names libaom at a ref that is not a release tag, or more than
+//	   once; craft.yml is then left as it was
 //	2  the command line is wrong
 package main
 
@@ -121,15 +124,19 @@ func pin(path, floor string) (string, error) {
 	}
 
 	if list != nil {
-		tag, found, nerr := named(list)
+		node, tag, nerr := named(list)
 		if nerr != nil {
 			return "", nerr
 		}
-		if found {
-			if older(tag, floor) {
-				return "", fmt.Errorf("upstream pins libaom %s, below our floor %s: spc would clone an older libaom than LIBAOM_TAG allows", tag, floor)
+		if node != nil {
+			if !older(tag, floor) {
+				return tag, nil
 			}
-			return tag, nil
+			// The floor wins: move the entry's ref, keep its URL.
+			_, rest, _ := strings.Cut(node.Value, ":")
+			_, url, _ := strings.Cut(rest, ":")
+			node.Value = "libaom:" + floor + ":" + url
+			return write(path, &doc, floor)
 		}
 	}
 
@@ -141,16 +148,21 @@ func pin(path, floor string) (string, error) {
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "custom-git"},
 			&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle, Content: []*yaml.Node{add}})
 	}
+	return write(path, &doc, floor)
+}
+
+// write replaces the file at path with doc, and returns tag.
+func write(path string, doc *yaml.Node, tag string) (string, error) {
 	// Unlimited width: build-static.sh rewrites craft.yml line by line,
 	// so each value must stay on its key's line.
-	out, err := yaml.Dump(&doc, yaml.WithIndent(2), yaml.WithCompactSeqIndent(false), yaml.WithLineWidth(-1))
+	out, err := yaml.Dump(doc, yaml.WithIndent(2), yaml.WithCompactSeqIndent(false), yaml.WithLineWidth(-1))
 	if err != nil {
 		return "", fmt.Errorf("write YAML: %w", err)
 	}
 	if err := replace(path, out); err != nil {
 		return "", err
 	}
-	return floor, nil
+	return tag, nil
 }
 
 // lookup returns the value of key in mapping m, or nil when m has none. A
@@ -170,36 +182,38 @@ func lookup(m *yaml.Node, key string) (*yaml.Node, error) {
 	return value, nil
 }
 
-// named returns the ref of the one libaom entry in the custom-git list,
-// and whether there is one.
-func named(list *yaml.Node) (ref string, found bool, err error) {
+// named returns the one libaom entry in the custom-git list and its ref,
+// or a nil node when there is none.
+func named(list *yaml.Node) (node *yaml.Node, ref string, err error) {
 	if list.Kind != yaml.SequenceNode {
-		return "", false, errors.New("custom-git is not a list")
+		return nil, "", errors.New("custom-git is not a list")
 	}
+	var nodes []*yaml.Node
 	var refs []string
 	for _, e := range list.Content {
 		if e.Kind != yaml.ScalarNode {
-			return "", false, fmt.Errorf("custom-git entry at line %d is not a string", e.Line)
+			return nil, "", fmt.Errorf("custom-git entry at line %d is not a string", e.Line)
 		}
 		name, rest, _ := strings.Cut(e.Value, ":")
 		if name != "libaom" {
 			continue
 		}
-		ref, url, ok := strings.Cut(rest, ":")
-		if !ok || ref == "" || url == "" {
-			return "", false, fmt.Errorf("custom-git entry %q at line %d is not name:ref:url", e.Value, e.Line)
+		r, url, ok := strings.Cut(rest, ":")
+		if !ok || r == "" || url == "" {
+			return nil, "", fmt.Errorf("custom-git entry %q at line %d is not name:ref:url", e.Value, e.Line)
 		}
-		refs = append(refs, ref)
+		nodes = append(nodes, e)
+		refs = append(refs, r)
 	}
 	switch {
 	case len(refs) == 0:
-		return "", false, nil
+		return nil, "", nil
 	case len(refs) > 1:
-		return "", false, fmt.Errorf("names libaom %d times under custom-git, want once: which entry spc takes is not this command's choice", len(refs))
+		return nil, "", fmt.Errorf("names libaom %d times under custom-git, want once: which entry spc takes is not this command's choice", len(refs))
 	case !release.MatchString(refs[0]):
-		return "", false, fmt.Errorf("upstream pins libaom at %q, not an AOM release tag vX.Y.Z, so it cannot be held to the floor", refs[0])
+		return nil, "", fmt.Errorf("upstream pins libaom at %q, not an AOM release tag vX.Y.Z, so it cannot be held to the floor", refs[0])
 	}
-	return refs[0], true, nil
+	return nodes[0], refs[0], nil
 }
 
 // older reports whether release tag a comes before release tag b. Both

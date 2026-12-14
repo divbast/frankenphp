@@ -69,8 +69,9 @@ this project's one record of LLM involvement.
   `cmd/frankenphp-libaom` edits as YAML at build time, inside the builder,
   where alone that file exists; it commits nothing. `LIBAOM_TAG` is a
   floor: the builder's own entry, as 1.14.1 ships one, is kept when it
-  names an AOM release no older than the floor, an older one or a branch
-  fails the build, and with no entry it adds one at `LIBAOM_TAG`, into
+  names an AOM release no older than the floor, an older release is moved
+  to the floor (the floor wins, since Renovate raises it with each AOM
+  release), a branch or a second entry fails the build, and with no entry it adds one at `LIBAOM_TAG`, into
   the builder's list or as a key of its own. The builder has no Go on its
   PATH, so the command is built, static and for the target's
   architecture, in the `libaom` stage from `dhi.io/golang`'s `-dev`

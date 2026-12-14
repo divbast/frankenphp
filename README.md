@@ -98,8 +98,8 @@ built there, which spc then leaves alone. `cmd/frankenphp-libaom`, built
 in a stage of its own from Docker Hardened Images' Go, pinned by tag and
 digest, then edits the builder's `craft.yml` as YAML: when it already tells spc to
 clone libaom at an AOM release no older than the pinned one, as the
-builder's own does from 1.14.1, it keeps that entry, fails the build on an
-older one, and otherwise adds an entry for the pinned tag.
+builder's own does from 1.14.1, it keeps that entry, moves an
+older one to the pinned tag, and otherwise adds an entry for the pinned tag.
 
 What differs per app lives in `apps/<app>.env`: the PHP extensions and extra
 libraries to build, and the exact list of modules the binary must load,

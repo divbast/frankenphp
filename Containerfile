@@ -53,7 +53,14 @@ COPY go.mod go.sum /tmp/frankenphp-libaom/
 COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
 RUN set -eux; \
     retry() { \
-        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        attempt=1; \
+        for delay in 10 30; do \
+            "$@" && return 0; \
+            echo "retry: attempt ${attempt} of 3 failed: $*; next in ${delay}s" >&2; \
+            attempt=$((attempt + 1)); \
+            sleep "${delay}"; \
+        done; \
+        echo "retry: attempt 3 of 3: $*" >&2; \
         "$@"; \
     }; \
     run_go() { \
@@ -128,8 +135,8 @@ RUN set -eux; \
 # makes spc clone libaom at that entry's tag. cmd/frankenphp-libaom, built
 # in the libaom stage above, edits craft.yml as YAML: it keeps the
 # builder's own entry when that names an AOM release no older than
-# LIBAOM_TAG, fails on an older one, and adds an entry at LIBAOM_TAG when
-# there is none. spc ignores such an entry, without a word, when no package
+# LIBAOM_TAG, moves an older one to LIBAOM_TAG, and adds an entry at
+# LIBAOM_TAG when there is none. spc ignores such an entry, without a word, when no package
 # it downloads has that name: build/pinned-libaom.sh checks the clone after
 # the build. Unlike the checks, the command is copied in before the build,
 # whose input it writes; LIBAOM_TAG is declared after it, just before the
