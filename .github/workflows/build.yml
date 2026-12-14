@@ -96,6 +96,16 @@ jobs:
       - run: just setup
       - run: just ci-tools
 
+      # Docker's signature on the Go image the libaom stage builds on, and
+      # the digest pin of every other image, before any of them runs.
+      # DHI_TOKEN is a repository secret, as for the login below.
+      - name: Verify the images the Containerfile builds from
+        env:
+          DHI_USERNAME: ${{ vars.DHI_USERNAME }}
+          DHI_TOKEN: ${{ secrets.DHI_TOKEN }} # zizmor: ignore[secrets-outside-env] a repository secret by design, as the login step below says
+          GH_TOKEN: ${{ github.token }}
+        run: .ci/bin/divbast-verify-images
+
       # The default docker driver cannot export an OCI archive with its
       # provenance. The BuildKit daemon that builds the carrier is pinned
       # by digest, where the action would take buildx-stable-1 as it
