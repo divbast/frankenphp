@@ -59,6 +59,15 @@ this project's one record of LLM involvement.
   the builder, Caddy and the plugins as one `frankenphp` group, spc in a
   pull request of its own, at most once a day, and xcaddy and libaom each
   in one of their own. PHP stays at 8.5.12 or later
+- **The build-static.sh step retries, and only for the network.** xcaddy
+  writes a new go.mod on every build, so each build verifies module sums
+  against sum.golang.org live, and that server resets streams now and then
+  from GitHub's amd64 runners; go does not retry. `build/build-retry.sh`
+  runs build-static.sh up to three times in all, 10 s then 30 s apart, and
+  repeats only when the failed run's spc.shell.log shows Go's `reading
+  https://<url>: ` fetch error or `dial tcp`, naming the attempt and the
+  line on stderr. Any other failure prints the log tails and fails at once.
+  Never widen the match, and never turn off checksum verification.
 - **xcaddy and libaom hold only because of how the Containerfile sets them
   up, and nothing in spc errs when they don't.** spc unpacks its go-xcaddy
   package, and builds xcaddy from master into it, whenever the Go it

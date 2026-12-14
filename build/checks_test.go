@@ -10,6 +10,7 @@ package build
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -451,6 +452,127 @@ func TestPinnedLibaom(t *testing.T) {
 			}
 			if tt.say != "" && !strings.Contains(r.stdout, tt.say) {
 				t.Errorf("stdout does not say %q:\n%s", tt.say, r.stdout)
+			}
+		})
+	}
+}
+
+// TestBuildRetry runs build/build-retry.sh around a stand-in for the
+// builder's build-static.sh that does what its plan says, one word per run:
+// ok, net (fails after logging a Go module fetch error), dial (the same
+// with a dial error), rewrite (net, in a log it starts afresh) or other (fails after logging an error that is not the
+// network's).
+func TestBuildRetry(t *testing.T) {
+	t.Parallel()
+
+	const (
+		fetch = "go.uber.org/zap/exp@v0.3.0: verifying module: reading https://sum.golang.org/lookup/go.uber.org/zap/exp@v0.3.0: stream error: INTERNAL_ERROR"
+		dial  = "dial tcp 142.250.1.1:443: connect: connection refused"
+		other = "undefined: Foo in caddy.go"
+	)
+	tests := []struct {
+		name string
+		plan []string
+		// stale is a network error already in the log before the first
+		// run, which the script must not read as the run's.
+		stale     string
+		wantCode  int
+		wantRuns  int
+		wantRetry []string // what each retry line must hold
+		wantTail  bool     // the log tail is printed
+		noLogs    bool     // spc wrote no logs
+	}{
+		{name: "first-run-passes", plan: []string{"ok"}, wantRuns: 1},
+		{name: "network-then-success", plan: []string{"net", "ok"}, wantRuns: 2, wantRetry: []string{"attempt 1 of 3", fetch}},
+		{name: "dial-then-success", plan: []string{"dial", "ok"}, wantRuns: 2, wantRetry: []string{"attempt 1 of 3", dial}},
+		{
+			name: "two-network-errors-then-success", plan: []string{"net", "dial", "ok"}, wantRuns: 3,
+			wantRetry: []string{"attempt 1 of 3", "attempt 2 of 3", dial},
+		},
+		{
+			name: "network-three-times", plan: []string{"net", "net", "net", "ok"}, wantCode: 7, wantRuns: 3,
+			wantRetry: []string{"attempt 1 of 3", "attempt 2 of 3"}, wantTail: true,
+		},
+		{
+			// spc starts a new log on each run, shorter than the last.
+			name: "rewritten-log-network-then-success", plan: []string{"rewrite", "ok"}, wantRuns: 2,
+			wantRetry: []string{"attempt 1 of 3", fetch},
+		},
+		{name: "no-logs-keeps-the-exit-code", plan: []string{"other", "ok"}, noLogs: true, wantCode: 7, wantRuns: 1},
+		{name: "other-error-fails-at-once", plan: []string{"other", "ok"}, wantCode: 7, wantRuns: 1, wantTail: true},
+		{
+			name: "other-error-after-network-error", plan: []string{"net", "other", "ok"}, wantCode: 7, wantRuns: 2,
+			wantRetry: []string{"attempt 1 of 3"}, wantTail: true,
+		},
+		{
+			// An earlier run's error in the log is not this run's.
+			name: "stale-network-error-ignored", plan: []string{"other", "ok"}, stale: fetch, wantCode: 7, wantRuns: 1, wantTail: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			logs := filepath.Join(dir, "log")
+			write(t, filepath.Join(dir, "plan"), strings.Join(tt.plan, "\n")+"\n")
+			var long strings.Builder
+			for i := 1; i <= 500; i++ {
+				fmt.Fprintf(&long, "shell line %d\n", i)
+			}
+			if !tt.noLogs {
+				write(t, filepath.Join(logs, "spc.output.log"), "output log end\n")
+				write(t, filepath.Join(logs, "spc.shell.log"), long.String()+tt.stale+"\n")
+			}
+			stand := filepath.Join(dir, "build-static.sh")
+			write(t, stand, `#!/usr/bin/env bash
+set -euo pipefail
+dir="$(dirname "${BASH_SOURCE[0]}")"
+echo run >>"${dir}/runs"
+n="$(wc -l <"${dir}/runs")"
+case "$(sed -n "${n}p" "${dir}/plan")" in
+ok) exit 0 ;;
+net) echo "`+fetch+`" >>"${dir}/log/spc.shell.log" || true ;;
+rewrite) echo "`+fetch+`" >"${dir}/log/spc.shell.log" ;;
+dial) echo "`+dial+`" >>"${dir}/log/spc.shell.log" || true ;;
+*) echo "`+other+`" >>"${dir}/log/spc.shell.log" || true ;;
+esac
+exit 7
+`)
+			if err := os.Chmod(stand, 0o700); err != nil { //nolint:gosec // G302: a script this test made, which must run
+				t.Fatal(err)
+			}
+			r := run(t, "build-retry", map[string]string{"BUILD_STATIC": stand, "LOG_DIR": logs, "RETRY_DELAYS": "0 0"})
+
+			if r.code != tt.wantCode {
+				t.Errorf("exit %d, want %d; stderr:\n%s", r.code, tt.wantCode, r.stderr)
+			}
+			runs := strings.Count(read(t, filepath.Join(dir, "runs")), "\n")
+			if runs != tt.wantRuns {
+				t.Errorf("build-static.sh ran %d times, want %d", runs, tt.wantRuns)
+			}
+			var retries []string
+			for line := range strings.Lines(r.stderr) {
+				if strings.Contains(line, "retrying in") {
+					retries = append(retries, line)
+				}
+			}
+			if len(retries) != tt.wantRuns-1 {
+				t.Errorf("%d retry lines, want %d:\n%s", len(retries), tt.wantRuns-1, r.stderr)
+			}
+			for _, want := range tt.wantRetry {
+				if !strings.Contains(r.stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
+				}
+			}
+			if tail := strings.Contains(r.stderr, "the last 400 lines of"); tail != tt.wantTail {
+				t.Errorf("log tail printed = %t, want %t; stderr:\n%s", tail, tt.wantTail, r.stderr)
+			}
+			if tt.wantTail && !strings.Contains(r.stderr, "output log end") {
+				t.Errorf("stderr lacks spc.output.log's tail:\n%s", r.stderr)
+			}
+			if tt.wantTail && (!strings.Contains(r.stderr, "shell line 500\n") || strings.Contains(r.stderr, "shell line 100\n")) {
+				t.Errorf("stderr does not hold spc.shell.log's last 400 lines and no more:\n%.400s", r.stderr)
 			}
 		})
 	}

@@ -181,26 +181,26 @@ RUN : "${APP:?is empty: pass apps/<app>.env as build arguments, as just build-ap
 # When the build fails, spc prints only which command failed; that
 # command's own output is in its logs, inside this step, which nothing
 # keeps. So a failed build prints the end of each log there is, and exits
-# with build-static.sh's own code. A missing log is skipped rather than
-# handed to tail, whose failure would replace that code under set -e. spc
-# writes the token into its logs as ***.
+# with build-static.sh's own code. spc writes the token into its logs as ***.
+# build/build-retry.sh runs build-static.sh, and runs it again, up to three
+# times in all with 10 s and 30 s between, when the failed run's
+# spc.shell.log shows a Go module fetch the network failed (`reading
+# https://...:` or `dial tcp`). xcaddy writes a new go.mod on every build,
+# so each build checks module sums against sum.golang.org live, whose
+# server resets streams now and then from GitHub's amd64 runners, and go
+# does not retry. Any other failure ends the step at once. A second run is
+# safe: build-static.sh renders craft.yml afresh from the builder's own,
+# and spc reuses its download cache and buildroot. Checksum verification is
+# untouched. The script is copied in just before this step, since it is
+# part of what builds the binary.
+COPY --chmod=0755 build/build-retry.sh /tmp/build-retry.sh
 RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
     PHP_EXTENSIONS="${PHP_EXTENSIONS}" \
     PHP_EXTENSION_LIBS="${PHP_EXTENSION_LIBS}" \
     PHP_VERSION="${PHP_VERSION}" \
     CADDY_VERSION="${CADDY_VERSION}" \
     XCADDY_ARGS="--with github.com/dunglas/caddy-cbrotli@${CBROTLI_VERSION} --with github.com/dunglas/mercure/caddy@${MERCURE_VERSION} --with github.com/dunglas/vulcain/caddy@${VULCAIN_VERSION}" \
-    /go/src/app/build-static.sh \
-    || { \
-        rc=$?; \
-        for log in /go/src/app/dist/log/spc.output.log /go/src/app/dist/log/spc.shell.log; do \
-            if [ -f "${log}" ]; then \
-                echo "build-static.sh failed; the last 400 lines of ${log}:" >&2; \
-                tail -n 400 "${log}" >&2; \
-            fi; \
-        done; \
-        exit "${rc}"; \
-    }
+    /tmp/build-retry.sh
 RUN cp "$(ls /go/src/app/dist/frankenphp-linux-*)" /go/src/app/dist/frankenphp
 # Each check is copied in after the build, so that changing one never
 # rebuilds the binary.
