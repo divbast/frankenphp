@@ -11,6 +11,7 @@
 # selection lifts a module above its pin whenever something else in the
 # graph requires more, and the build then ships a version no ARG names.
 set -euo pipefail
+shopt -s inherit_errexit
 
 BIN="${FRANKENPHP_BIN:-dist/frankenphp}"
 # spc's go-xcaddy package, in the builder's PKG_ROOT_PATH

@@ -63,7 +63,7 @@
     },
     {
       "customType": "regex",
-      "description": "ARG LIBAOM_TAG, the AOM release tag spc clones libaom at in place of the head of its main branch. A tag, never a commit: spc clones it with git clone --branch.",
+      "description": "ARG LIBAOM_TAG, the oldest AOM release tag spc may clone libaom at in place of the head of its main branch: cmd/frankenphp-libaom keeps a newer tag the builder's craft.yml names, and adds this one when it names none. A tag, never a commit: spc clones it with git clone --branch.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG LIBAOM_TAG=(?<currentValue>\\S+)"],
       "depNameTemplate": "libaom",

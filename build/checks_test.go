@@ -10,6 +10,7 @@ package build
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -34,9 +35,13 @@ var pins = map[string]string{
 	"XCADDY_VERSION":  "v0.4.7",
 }
 
-// The AOM release the Containerfile pins libaom to, as testdata's
+// The AOM release the builder's craft.yml names libaom at, as testdata's
 // LibreSpeed download cache records it.
 const libaomTag = "v3.15.3"
+
+// craftLibaom is upstream's craft.yml at v1.14.1, which names libaom at
+// libaomTag, as frankenphp-libaom leaves it when that is the floor.
+const craftLibaom = "testdata/craft/1.14.1.yml"
 
 // testCase is one run of a script.
 type testCase struct {
@@ -265,6 +270,20 @@ func dropCacheEntries(names ...string) func(*testing.T, map[string]string) {
 	}
 }
 
+// craftEdit replaces from, which must occur once, with to in the craft.yml
+// a test case runs against.
+func craftEdit(from, to string) func(*testing.T, map[string]string) {
+	return func(t *testing.T, env map[string]string) {
+		t.Helper()
+
+		craft := read(t, env["CRAFT"])
+		if n := strings.Count(craft, from); n != 1 {
+			t.Fatalf("craft.yml holds %q %d times, want once", from, n)
+		}
+		write(t, env["CRAFT"], strings.Replace(craft, from, to, 1))
+	}
+}
+
 func TestPinnedLibaom(t *testing.T) {
 	t.Parallel()
 
@@ -367,9 +386,46 @@ func TestPinnedLibaom(t *testing.T) {
 			want: []string{"SPC_CACHE"},
 		},
 		{
-			name:  "tag-unset",
-			unset: []string{"LIBAOM_TAG"},
-			want:  []string{"LIBAOM_TAG is empty"},
+			// Upstream naming a newer libaom than the floor:
+			// frankenphp-libaom keeps it, and the clone must match it.
+			name:   "craft-above-floor",
+			edits:  []edit{{"spc-cache.json", `"version": "dev-v3\.15\.3\+b141d9c"`, `"version": "dev-v3.16.0+0123456"`}},
+			mutate: craftEdit("libaom:v3.15.3:", "libaom:v3.16.0:"),
+			say:    "dev-v3.16.0+",
+		},
+		{
+			// The clone at the floor while craft.yml names a newer tag.
+			name:   "craft-tag-not-cloned",
+			mutate: craftEdit("libaom:v3.15.3:", "libaom:v3.16.0:"),
+			want:   []string{"dev-v3.15.3+b141d9c"},
+		},
+		{
+			// A comment naming libaom is no entry.
+			name:   "craft-names-no-libaom",
+			mutate: craftEdit(`    - "libaom:v3.15.3:https://aomedia.googlesource.com/aom"`+"\n", "    # libaom:v3.15.3:https://aomedia.googlesource.com/aom\n"),
+			want:   []string{"names libaom 0 times"},
+		},
+		{
+			// A trailing comment naming libaom is no entry either.
+			name:   "craft-trailing-comment-names-libaom",
+			mutate: craftEdit("  custom-local: []\n", "  custom-local: [] # was \"libaom:main:https://aomedia.googlesource.com/aom\"\n"),
+			say:    "dev-" + libaomTag + "+",
+		},
+		{
+			// The entry itself, with a trailing comment, still counts.
+			name:   "craft-entry-with-trailing-comment",
+			mutate: craftEdit(`    - "libaom:v3.15.3:https://aomedia.googlesource.com/aom"`+"\n", `    - "libaom:v3.15.3:https://aomedia.googlesource.com/aom" # pinned`+"\n"),
+			say:    "dev-" + libaomTag + "+",
+		},
+		{
+			name:   "craft-names-libaom-twice",
+			mutate: craftEdit("  # build-static.sh", "    - \"libaom:main:https://aomedia.googlesource.com/aom\"\n  # build-static.sh"),
+			want:   []string{"names libaom 2 times"},
+		},
+		{
+			name: "no-craft",
+			set:  map[string]string{"CRAFT": "/nonexistent/craft.yml"},
+			want: []string{"CRAFT names no craft.yml"},
 		},
 	}
 
@@ -381,15 +437,17 @@ func TestPinnedLibaom(t *testing.T) {
 			// build, as spc leaves it in dist/downloads
 			env := stub(t, tt.app, tt.edits)
 			env["SPC_CACHE"] = filepath.Join(env["STUB_ANSWERS"], "spc-cache.json")
-			env["LIBAOM_TAG"] = libaomTag
+			// The craft.yml build-static.sh rendered, with the entry
+			// frankenphp-libaom kept or added
+			env["CRAFT"] = filepath.Join(t.TempDir(), "craft.yml")
+			write(t, env["CRAFT"], read(t, craftLibaom))
 			r := run(t, "pinned-libaom", tt.inputs(t, env))
 			check(t, r, tt.want)
-			// A wrong libaom is fixed in LIBAOM_TAG's pin or the
-			// custom-git entry build/libaom-craft.sh adds, so each such
-			// complaint names LIBAOM_TAG.
+			// spc ignored the entry in craft.yml, so each complaint
+			// about the clone names craft.yml.
 			for _, line := range errorLines(r.stderr) {
-				if strings.Contains(line, "dev-") && !strings.Contains(line, "LIBAOM_TAG") {
-					t.Errorf("ERROR line does not name LIBAOM_TAG: %q", line)
+				if strings.Contains(line, "dev-") && !strings.Contains(line, "craft.yml") {
+					t.Errorf("ERROR line does not name craft.yml: %q", line)
 				}
 			}
 			if tt.say != "" && !strings.Contains(r.stdout, tt.say) {
@@ -399,143 +457,122 @@ func TestPinnedLibaom(t *testing.T) {
 	}
 }
 
-// The craft.yml fixtures, each holding download-options as one builder
-// ships them: up to 1.13.6 with no custom-git key, and in 1.14.0 with a
-// custom-git list of the builder's own.
-const (
-	craftNoKey = "testdata/craft/1.13.6.yml"
-	craftList  = "testdata/craft/1.14.0.yml"
-)
-
-func TestLibaomCraft(t *testing.T) {
+// TestBuildRetry runs build/build-retry.sh around a stand-in for the
+// builder's build-static.sh that does what its plan says, one word per run:
+// ok, net (fails after logging a Go module fetch error), dial (the same
+// with a dial error), rewrite (net, in a log it starts afresh) or other (fails after logging an error that is not the
+// network's).
+func TestBuildRetry(t *testing.T) {
 	t.Parallel()
 
-	entry := `"libaom:` + libaomTag + `:https://aomedia.googlesource.com/aom"`
-	apcu := `"ext-apcu:master:https://github.com/krakjoe/apcu.git"`
+	const (
+		fetch = "go.uber.org/zap/exp@v0.3.0: verifying module: reading https://sum.golang.org/lookup/go.uber.org/zap/exp@v0.3.0: stream error: INTERNAL_ERROR"
+		dial  = "dial tcp 142.250.1.1:443: connect: connection refused"
+		other = "undefined: Foo in caddy.go"
+	)
 	tests := []struct {
-		name, fixture string
-		// edits rewrite the fixture before the run, each old string
-		// occurring in it exactly once.
-		edits [][2]string
-		set   map[string]string
-		unset []string
-		// A passing run adds line just below the line after, and only
-		// there. Empty, the run must fail with want and leave craft.yml
-		// as it was.
-		after, line string
-		want        []string
+		name string
+		plan []string
+		// stale is a network error already in the log before the first
+		// run, which the script must not read as the run's.
+		stale     string
+		wantCode  int
+		wantRuns  int
+		wantRetry []string // what each retry line must hold
+		wantTail  bool     // the log tail is printed
+		noLogs    bool     // spc wrote no logs
 	}{
+		{name: "first-run-passes", plan: []string{"ok"}, wantRuns: 1},
+		{name: "network-then-success", plan: []string{"net", "ok"}, wantRuns: 2, wantRetry: []string{"attempt 1 of 3", fetch}},
+		{name: "dial-then-success", plan: []string{"dial", "ok"}, wantRuns: 2, wantRetry: []string{"attempt 1 of 3", dial}},
 		{
-			name:    "no-key",
-			fixture: craftNoKey,
-			after:   "download-options:\n",
-			line:    "  custom-git: [" + entry + "]\n",
+			name: "two-network-errors-then-success", plan: []string{"net", "dial", "ok"}, wantRuns: 3,
+			wantRetry: []string{"attempt 1 of 3", "attempt 2 of 3", dial},
 		},
 		{
-			name:    "list",
-			fixture: craftList,
-			after:   "  custom-git:\n",
-			line:    "    - " + entry + "\n",
+			name: "network-three-times", plan: []string{"net", "net", "net", "ok"}, wantCode: 7, wantRuns: 3,
+			wantRetry: []string{"attempt 1 of 3", "attempt 2 of 3"}, wantTail: true,
 		},
 		{
-			name:    "no-download-options",
-			fixture: craftNoKey,
-			edits:   [][2]string{{"download-options:\n", ""}},
-			want:    []string{`no "download-options:" line`},
+			// spc starts a new log on each run, shorter than the last.
+			name: "rewritten-log-network-then-success", plan: []string{"rewrite", "ok"}, wantRuns: 2,
+			wantRetry: []string{"attempt 1 of 3", fetch},
+		},
+		{name: "no-logs-keeps-the-exit-code", plan: []string{"other", "ok"}, noLogs: true, wantCode: 7, wantRuns: 1},
+		{name: "other-error-fails-at-once", plan: []string{"other", "ok"}, wantCode: 7, wantRuns: 1, wantTail: true},
+		{
+			name: "other-error-after-network-error", plan: []string{"net", "other", "ok"}, wantCode: 7, wantRuns: 2,
+			wantRetry: []string{"attempt 1 of 3"}, wantTail: true,
 		},
 		{
-			// The list now sits under build-options, where spc reads no
-			// custom-git.
-			name:    "list-outside-download-options",
-			fixture: craftList,
-			edits:   [][2]string{{"download-options:\n", ""}},
-			want:    []string{"in a shape this script does not know"},
-		},
-		{
-			// A YAML list may sit at its key's own indent; an entry
-			// indented deeper beside it would not parse.
-			name:    "list-at-key-indent",
-			fixture: craftList,
-			edits:   [][2]string{{`    - "ext-amqp:`, `  - "ext-amqp:`}},
-			want:    []string{"in a shape this script does not know"},
-		},
-		{
-			// The entry already in a list the script does not know,
-			// here with a comment above its first entry: adding nothing
-			// is a failure, even though the line is there.
-			name:    "list-holds-entry-shape-unknown",
-			fixture: craftList,
-			edits:   [][2]string{{"  custom-git:\n", "  custom-git:\n    # pinned first\n    - " + entry + "\n"}},
-			want:    []string{"in a shape this script does not know"},
-		},
-		{
-			// An inline list could be added to, but only by parsing the
-			// flow syntax, which a line-wise script does not.
-			name:    "inline-list",
-			fixture: craftNoKey,
-			edits:   [][2]string{{"  retry: 5\n", "  retry: 5\n  custom-git: [" + apcu + "]\n"}},
-			want:    []string{"in a shape this script does not know"},
-		},
-		{
-			name:    "two-keys",
-			fixture: craftList,
-			edits:   [][2]string{{"  custom-local: []\n", "  custom-git:\n    - " + apcu + "\n  custom-local: []\n"}},
-			want:    []string{"2 custom-git keys"},
-		},
-		{
-			// The builder pinning libaom itself, at its own ref.
-			name:    "names-libaom",
-			fixture: craftList,
-			edits:   [][2]string{{"  custom-git:\n", "  custom-git:\n    - \"libaom:main:https://aomedia.googlesource.com/aom\"\n"}},
-			want:    []string{"names libaom 2 times"},
-		},
-		{
-			name:    "tag-unset",
-			fixture: craftList,
-			unset:   []string{"LIBAOM_TAG"},
-			want:    []string{"LIBAOM_TAG is empty"},
-		},
-		{
-			name:    "no-craft",
-			fixture: craftList,
-			set:     map[string]string{"CRAFT": "/nonexistent/craft.yml"},
-			want:    []string{"CRAFT names no craft.yml"},
+			// An earlier run's error in the log is not this run's.
+			name: "stale-network-error-ignored", plan: []string{"other", "ok"}, stale: fetch, wantCode: 7, wantRuns: 1, wantTail: true,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			before := read(t, tt.fixture)
-			for _, e := range tt.edits {
-				if n := strings.Count(before, e[0]); n != 1 {
-					t.Fatalf("%s holds %q %d times, want once", tt.fixture, e[0], n)
-				}
-				before = strings.Replace(before, e[0], e[1], 1)
+			dir := t.TempDir()
+			logs := filepath.Join(dir, "log")
+			write(t, filepath.Join(dir, "plan"), strings.Join(tt.plan, "\n")+"\n")
+			var long strings.Builder
+			for i := 1; i <= 500; i++ {
+				fmt.Fprintf(&long, "shell line %d\n", i)
 			}
-			craft := filepath.Join(t.TempDir(), "craft.yml")
-			write(t, craft, before)
-			env := map[string]string{"CRAFT": craft, "LIBAOM_TAG": libaomTag}
-			maps.Copy(env, tt.set)
-			for _, name := range tt.unset {
-				delete(env, name)
+			if !tt.noLogs {
+				write(t, filepath.Join(logs, "spc.output.log"), "output log end\n")
+				write(t, filepath.Join(logs, "spc.shell.log"), long.String()+tt.stale+"\n")
 			}
+			stand := filepath.Join(dir, "build-static.sh")
+			write(t, stand, `#!/usr/bin/env bash
+set -euo pipefail
+dir="$(dirname "${BASH_SOURCE[0]}")"
+echo run >>"${dir}/runs"
+n="$(wc -l <"${dir}/runs")"
+case "$(sed -n "${n}p" "${dir}/plan")" in
+ok) exit 0 ;;
+net) echo "`+fetch+`" >>"${dir}/log/spc.shell.log" || true ;;
+rewrite) echo "`+fetch+`" >"${dir}/log/spc.shell.log" ;;
+dial) echo "`+dial+`" >>"${dir}/log/spc.shell.log" || true ;;
+*) echo "`+other+`" >>"${dir}/log/spc.shell.log" || true ;;
+esac
+exit 7
+`)
+			if err := os.Chmod(stand, 0o700); err != nil { //nolint:gosec // G302: a script this test made, which must run
+				t.Fatal(err)
+			}
+			r := run(t, "build-retry", map[string]string{"BUILD_STATIC": stand, "LOG_DIR": logs, "RETRY_DELAYS": "0 0"})
 
-			r := run(t, "libaom-craft", env)
-			check(t, r, tt.want)
-			want := before
-			if tt.after != "" {
-				if n := strings.Count(before, tt.after); n != 1 {
-					t.Fatalf("%s holds %q %d times, want once", tt.fixture, tt.after, n)
-				}
-				want = strings.Replace(before, tt.after, tt.after+tt.line, 1)
-				if !strings.Contains(r.stdout, "libaom at "+libaomTag) {
-					t.Errorf("stdout does not say libaom at %s:\n%s", libaomTag, r.stdout)
+			if r.code != tt.wantCode {
+				t.Errorf("exit %d, want %d; stderr:\n%s", r.code, tt.wantCode, r.stderr)
+			}
+			runs := strings.Count(read(t, filepath.Join(dir, "runs")), "\n")
+			if runs != tt.wantRuns {
+				t.Errorf("build-static.sh ran %d times, want %d", runs, tt.wantRuns)
+			}
+			var retries []string
+			for line := range strings.Lines(r.stderr) {
+				if strings.Contains(line, "retrying in") {
+					retries = append(retries, line)
 				}
 			}
-			if got := read(t, craft); got != want {
-				t.Errorf("craft.yml after the run:\n%s\nwant:\n%s", got, want)
+			if len(retries) != tt.wantRuns-1 {
+				t.Errorf("%d retry lines, want %d:\n%s", len(retries), tt.wantRuns-1, r.stderr)
+			}
+			for _, want := range tt.wantRetry {
+				if !strings.Contains(r.stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
+				}
+			}
+			if tail := strings.Contains(r.stderr, "the last 400 lines of"); tail != tt.wantTail {
+				t.Errorf("log tail printed = %t, want %t; stderr:\n%s", tail, tt.wantTail, r.stderr)
+			}
+			if tt.wantTail && !strings.Contains(r.stderr, "output log end") {
+				t.Errorf("stderr lacks spc.output.log's tail:\n%s", r.stderr)
+			}
+			if tt.wantTail && (!strings.Contains(r.stderr, "shell line 500\n") || strings.Contains(r.stderr, "shell line 100\n")) {
+				t.Errorf("stderr does not hold spc.shell.log's last 400 lines and no more:\n%.400s", r.stderr)
 			}
 		})
 	}
