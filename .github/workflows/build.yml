@@ -17,6 +17,10 @@ name: build
 
 on:
   pull_request:
+  # The merge queue's run, on main with the pull requests queued ahead of it.
+  # It never publishes: the publish job below runs from main only, and the
+  # queue's ref is not main.
+  merge_group:
   # A merge publishes what it built when either architecture's version
   # manifest moved from the published one, as the publish job decides.
   push:
@@ -58,7 +62,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@6d3a075cd25523fdf766eab87147aff21b5e140e # v7.6.0
+    uses: divbast/ci/.github/workflows/lint.yml@0a4dce22208d0b79c1737adb6cbc4b080977746c # v7.10.0
     with:
       # `docker build --check` reads the libaom stage's Docker Hardened
       # Image, and dhi.io answers nothing without a login.
@@ -232,6 +236,18 @@ jobs:
               exit 1
             fi
           done
+
+  # A pull request that fails in the merge queue leaves it with no failing
+  # check of its own, since it passed on its branch. This marks it red until
+  # its next commit, so Renovate does not queue it again.
+  merge-queue:
+    name: merge-queue
+    needs: [required]
+    if: always() && github.event_name == 'merge_group' && needs.required.result == 'failure'
+    uses: divbast/ci/.github/workflows/merge-queue.yml@0a4dce22208d0b79c1737adb6cbc4b080977746c # v7.10.0
+    permissions:
+      statuses: write # set the failing status on the pull request's head commit
+      pull-requests: read # read that commit from the pull request number
 
   # One per app. Both architectures this run built publish together, or
   # neither does: the index is made from the two images this job pushed,

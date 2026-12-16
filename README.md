@@ -220,6 +220,11 @@ or whose records are for another app or architecture.
   publishes, and asks every app to move its digest, only if the manifest
   moved anyway: the Go toolchain or a library spc resolves at build time
   has moved since the published build.
+- **A merge queue entry** builds both architectures on top of main with the
+  pull requests queued ahead of it, and publishes nothing. Renovate's
+  green updates join the queue, and a pull request that fails there is
+  marked red until its next commit. A merge to main then runs `build`
+  again, as above, to publish.
 - **Every day at 12:13 UTC** both are rebuilt from scratch, and published
   only if either architecture's manifest differs from the published one,
   whether main is still the published commit or has moved past it.

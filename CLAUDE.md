@@ -136,6 +136,14 @@ this project's one record of LLM involvement.
   `custom-url` line for a newer one fails the build at sqlite's configure.
   It moves when spc's config does, or once spc configures sqlite without
   those flags
+- **Main has a merge queue, and `build.yml` runs in it** (`merge_group`),
+  without publishing: `publish` runs from main only. `push` stays,
+  because the merge to main publishes, and `publish` needs `build`. Each
+  green Renovate update joins the queue, which tests it on top of main;
+  Renovate rebases an update only when it conflicts with main, and a PR
+  that fails in the queue is marked red by divbast/ci's `merge-queue.yml`
+  until its next commit. The cache step stays pull-request-only: nothing
+  on main saves a cache, so a queue restore could never hit.
 - **A merge and the daily run publish only when the content moved.** Each
   compares both architectures' manifests with the published ones and
   passes `divbast-publish-decision -content-gated`, so a merge that leaves
