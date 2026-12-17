@@ -47,7 +47,7 @@ ARG LIBAOM_TAG=v3.15.3
 # cross-compiles a static binary for the target's architecture, which the
 # build stage copies in. Its module and build caches stay in /tmp, in this
 # stage alone.
-FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS libaom
+FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:6356c7d4a29f73fa8f2c3cf5374398630f215ffe67a544f8f1042db4c092f782 AS libaom
 ARG TARGETARCH
 COPY go.mod go.sum /tmp/frankenphp-libaom/
 COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
