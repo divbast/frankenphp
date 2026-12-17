@@ -45,7 +45,7 @@ permissions: {}
 # moves it.
 env:
   # renovate: datasource=github-releases depName=jdx/mise
-  MISE_VERSION: 2026.12.5
+  MISE_VERSION: 2026.12.7
 
 # GitHub keeps one pending run per group, and a newer one replaces it. The
 # event in the group stops a push run replacing a pending daily or button
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: ${{ env.MISE_VERSION }}
 
@@ -116,7 +116,7 @@ jobs:
       # stands that day; Renovate moves it.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - name: Pin the build clock to the commit
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "${GITHUB_ENV}"
       # Only for a pull request, whose build never publishes.
@@ -299,7 +299,7 @@ jobs:
       # sha256sum and docker come with the runner. No linter belongs beside
       # these write scopes, so neither does `just setup`.
       # cmd/frankenphp-manifest/workflow_test.go holds the job to this.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: core:go aqua:casey/just
@@ -319,7 +319,7 @@ jobs:
       # starts one all the same: the same pinned BuildKit as the build's.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       # Both, or the job fails here, before anything is pushed: a leg
       # uploads its carrier as its last step, so a failed leg uploads none.
