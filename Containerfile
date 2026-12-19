@@ -19,7 +19,7 @@ ARG BUILDER_IMAGE=dunglas/frankenphp:static-builder-gnu-1.14.1@sha256:957813a351
 ARG PHP_VERSION=8.6.0
 ARG CADDY_VERSION=v2.11.9
 ARG CBROTLI_VERSION=v1.0.1
-ARG MERCURE_VERSION=v1.1.8
+ARG MERCURE_VERSION=v1.1.9
 ARG VULCAIN_VERSION=v1.4.6
 # static-php-cli, which build-static.sh would otherwise download as an
 # unchecked nightly binary on every build. Its v3 branch has no tags, so
