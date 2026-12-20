@@ -28,7 +28,7 @@ jobs:
     name: stall
     uses: divbast/ci/.github/workflows/stall.yml@2ac910288310b042909ac023882f2e95bdcd39dd # v7.22.0
     with:
-      checks: '["open","stuck","renovate","lookups","starved","flaky"]'
+      checks: '["open","stuck","renovate","lookups","flaky"]'
     # Everything stall.yml's job asks for, since a called job gets no more
     # than its caller grants, even what a check this job skips would need.
     permissions:
