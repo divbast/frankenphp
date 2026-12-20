@@ -49,6 +49,10 @@ ARG LIBAOM_TAG=v3.15.3
 # stage alone.
 FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:96d806c2db501bfef331362e2e63e046978fe86702beae0024cf0b243eb03bbd AS libaom
 ARG TARGETARCH
+# Go's default GOPROXY falls back to the origin only on a 404 or 410; the
+# `|` also falls back on a reset stream or any other proxy error. go.sum and
+# GOSUMDB still check every module.
+ENV GOPROXY=https://proxy.golang.org|direct
 COPY go.mod go.sum /tmp/frankenphp-libaom/
 COPY cmd/frankenphp-libaom/main.go /tmp/frankenphp-libaom/cmd/frankenphp-libaom/
 RUN set -eux; \
@@ -74,6 +78,10 @@ RUN set -eux; \
     run_go build -trimpath -o /tmp/frankenphp-libaom/frankenphp-libaom ./cmd/frankenphp-libaom
 
 FROM ${BUILDER_IMAGE} AS build
+# Go's default GOPROXY falls back to the origin only on a 404 or 410; the
+# `|` also falls back on a reset stream or any other proxy error. go.sum and
+# GOSUMDB still check every module.
+ENV GOPROXY=https://proxy.golang.org|direct
 ARG SPC_COMMIT
 # No WORKDIR: BuildKit stamps the directory one creates with
 # SOURCE_DATE_EPOCH, which the build workflow sets to the commit time, and

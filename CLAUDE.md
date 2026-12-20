@@ -67,7 +67,10 @@ this project's one record of LLM involvement.
   repeats only when the failed run's spc.shell.log shows Go's `reading
   https://<url>: ` fetch error or `dial tcp`, naming the attempt and the
   line on stderr. Any other failure prints the log tails and fails at once.
-  Never widen the match, and never turn off checksum verification.
+  The build stage sets `GOPROXY=https://proxy.golang.org|direct`, so go
+  fetches from the origin when the proxy errs, not only on a 404 or 410;
+  that covers the proxy resetting a module download, which the match does
+  not. Never widen the match, and never turn off checksum verification.
 - **xcaddy and libaom hold only because of how the Containerfile sets them
   up, and nothing in spc errs when they don't.** spc unpacks its go-xcaddy
   package, and builds xcaddy from master into it, whenever the Go it
