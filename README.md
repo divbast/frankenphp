@@ -3,13 +3,13 @@
 
 # frankenphp
 
-The [FrankenPHP](https://github.com/php/frankenphp) binaries divbast's
-images run: PHP 8.5 and Caddy in one binary, built once per app with that
-app's PHP extensions, and attested. The builder image, FrankenPHP, PHP,
-Caddy and its plugins, xcaddy, static-php-cli and libaom are pinned; the Go
-toolchain and most of the C libraries are chosen while the build runs, and
-each carrier records what was chosen, as
-[What goes into a binary](#what-goes-into-a-binary) says.
+The [FrankenPHP](https://github.com/php/frankenphp) binaries divbast's images
+run: PHP 8.5 and Caddy in one binary, built once per app with that app's PHP
+extensions, and attested. The builder image, FrankenPHP, PHP, Caddy and its
+plugins, xcaddy, static-php-cli, libaom and libiconv are pinned; the Go
+toolchain and most of the C libraries are chosen while the build runs, and each
+carrier records what was chosen, as [What goes into a
+binary](#what-goes-into-a-binary) says.
 
 Published as `ghcr.io/divbast/frankenphp`.
 
@@ -75,6 +75,7 @@ Every app's binary is built by one `Containerfile` from the same pins:
 - static-php-cli (spc), which builds PHP and its C libraries, by commit;
 - libaom, the AV1 codec LibreSpeed's gd brings in through libavif, by the
   oldest AOM release tag spc may clone;
+- libiconv, by version and the sha256 of its tarball;
 - the `dhi.io/golang` `-dev` image, by tag and digest, which builds
   `cmd/frankenphp-libaom`, the command that sets libaom's tag in
   `craft.yml`. It builds nothing that goes into the binary.
@@ -101,6 +102,12 @@ clone libaom at an AOM release no older than the pinned one, as the
 builder's own does from 1.14.1, it keeps that entry, moves an
 older one to the pinned tag, and otherwise adds an entry for the pinned tag.
 
+spc would also read GNU's file listing for the newest libiconv on every
+build, from hosts GitHub's runners sometimes cannot reach. So the
+Containerfile downloads the pinned tarball from mirrors.kernel.org, checks
+its sha256 and puts it in spc's download cache, where the build finds it.
+Renovate takes the version and the sha256 from Homebrew's formula.
+
 What differs per app lives in `apps/<app>.env`: the PHP extensions and extra
 libraries to build, and the exact list of modules the binary must load,
 which `build/extensions.sh` checks. `cmd/frankenphp-buildargs` reads the file
@@ -111,24 +118,21 @@ The pins do not fix every input. spc chooses these while the build runs:
 
 - the Go toolchain: the newest release go.dev lists;
 - the C libraries each app builds that spc takes from the newest GitHub
-  release or tag that matches its rule for each, or from GNU's file
-  listing for libiconv:
-  - Baikal: brotli, libiconv, libxml2, onig, openssl, watcher, xz and
-    zlib;
-  - LibreSpeed: brotli, freetype, libavif, libiconv, libjpeg, libpng,
-    libwebp, libxml2, openssl, watcher, xz and zlib.
+  release or tag that matches its rule for each:
+  - Baikal: brotli, libxml2, onig, openssl, watcher, xz and zlib;
+  - LibreSpeed: brotli, freetype, libavif, libjpeg, libpng, libwebp,
+    libxml2, openssl, watcher, xz and zlib.
 
-Of the libraries the two apps build, libaom (LibreSpeed's) comes from the
-tag `craft.yml` names instead, the pinned one or a newer one the builder
-names, and sqlite (both) and bzip2 (LibreSpeed's) from fixed
-URLs in spc's config. bzip2's config also names a `source-mirror`,
-sourceware's directory listing, which spc falls back on only when the
-primary URL fails; the mirror takes the newest `bzip2-*.tar.gz` it lists,
-so a bzip2 build that quietly changed version would mean the primary URL
-failed. A rebuild of an unchanged commit can therefore hold newer code in
-the floating libraries, which is how their fixes arrive. The manifest
-below records each of these inputs, so the daily rebuild publishes when
-one moves.
+Of the libraries the two apps build, libaom (LibreSpeed's) comes from the tag
+`craft.yml` names instead, the pinned one or a newer one the builder names,
+libiconv (both) from the pinned tarball, and sqlite (both) and bzip2
+(LibreSpeed's) from fixed URLs in spc's config. bzip2's config also names a
+`source-mirror`, sourceware's directory listing, which spc falls back on only
+when the primary URL fails; the mirror takes the newest `bzip2-*.tar.gz` it
+lists, so a bzip2 build that quietly changed version would mean the primary URL
+failed. A rebuild of an unchanged commit can therefore hold newer code in the
+floating libraries, which is how their fixes arrive. The manifest below records
+each of these inputs, so the daily rebuild publishes when one moves.
 
 These lists were read on 2026-11-13 from the published carriers'
 `spc-cache.json` records and, for bzip2's mirror, spc's config at the

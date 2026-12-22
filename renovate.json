@@ -1,7 +1,23 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>divbast/renovate-config"],
+  "customDatasources": {
+    "homebrew-libiconv": {
+      "description": "libiconv's newest release and the sha256 of its tarball, as Homebrew's formula records them: GNU publishes signatures, no checksums.",
+      "defaultRegistryUrlTemplate": "https://formulae.brew.sh/api/formula/libiconv.json",
+      "transformTemplates": ["{\"releases\": [{\"version\": versions.stable, \"digest\": urls.stable.checksum}]}"]
+    }
+  },
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "ARG LIBICONV_VERSION and the ARG LIBICONV_SHA256 beneath it, captured together so one PR moves both. The two ARGs must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": ["ARG LIBICONV_VERSION=(?<currentValue>\\S+)\\nARG LIBICONV_SHA256=(?<currentDigest>[a-f0-9]{64})"],
+      "depNameTemplate": "libiconv",
+      "datasourceTemplate": "custom.homebrew-libiconv",
+      "versioningTemplate": "loose"
+    },
     {
       "customType": "regex",
       "description": "ARG PHP_VERSION, which build-static.sh would otherwise resolve to the newest 8.5 at build time. php-src tags releases as php-8.5.11.",
@@ -82,9 +98,16 @@
         "github.com/dunglas/vulcain/caddy",
         "crazywhalecc/static-php-cli",
         "github.com/caddyserver/xcaddy",
-        "libaom"
+        "libaom",
+        "libiconv"
       ],
       "commitMessagePrefix": "build:"
+    },
+    {
+      "description": "Never propose a new hash for a libiconv version already pinned: a tarball swapped under one version is an alarm, not an update.",
+      "matchDepNames": ["libiconv"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
     },
     {
       "description": "One PR for the builder, Caddy and its plugins. A FrankenPHP release can require a newer Caddy or plugin, and build/pinned-versions.sh fails any build whose binary disagrees with a pin, so moving one without the others goes red.",
