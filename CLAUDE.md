@@ -43,21 +43,21 @@ this project's one record of LLM involvement.
 
 - **The pins live in the Containerfile, once, for every app.** The builder
   image by digest, which also brings the FrankenPHP source, `PHP_VERSION`,
-  `CADDY_VERSION`, the three plugin ARGs, `XCADDY_VERSION`, `SPC_COMMIT`
-  and `LIBAOM_TAG`. Left unset, `build-static.sh` takes the newest PHP 8.5
-  from php.net, xcaddy the newest Caddy and plugins, and spc arrives as an
-  unchecked nightly; spc installs xcaddy from its master branch on most
-  builds, and clones libaom at the head of its main branch. The pins fix
-  those and not every input: spc still chooses some while the build runs
-  (below), so two builds of one commit can still differ.
-  `build/pinned-versions.sh` fails the build if the binary's own build info,
-  or the xcaddy that built it, disagrees with a pin, because Go's minimum
-  version selection lifts a module above its pin without a word, and reads
-  a replaced module as its replacement; `build/pinned-libaom.sh` fails it
-  if spc cloned libaom at anything but the tag `craft.yml` names, and
-  `build/pinned-spc.sh` if anything but the pinned spc ran. Renovate moves
-  the builder, Caddy and the plugins as one `frankenphp` group, spc in a
-  pull request of its own, at most once a day, and xcaddy and libaom each
+  `CADDY_VERSION`, the three plugin ARGs, `XCADDY_VERSION`, `SPC_COMMIT`,
+  `LIBAOM_TAG` and `LIBICONV_VERSION` with its sha256. Left unset,
+  `build-static.sh` takes the newest PHP 8.5 from php.net, xcaddy the newest
+  Caddy and plugins, and spc arrives as an unchecked nightly; spc installs
+  xcaddy from its master branch on most builds, and clones libaom at the head
+  of its main branch. The pins fix those and not every input: spc still chooses
+  some while the build runs (below), so two builds of one commit can still
+  differ. `build/pinned-versions.sh` fails the build if the binary's own build
+  info, or the xcaddy that built it, disagrees with a pin, because Go's minimum
+  version selection lifts a module above its pin without a word, and reads a
+  replaced module as its replacement; `build/pinned-libaom.sh` fails it if spc
+  cloned libaom at anything but the tag `craft.yml` names, and
+  `build/pinned-spc.sh` if anything but the pinned spc ran. Renovate moves the
+  builder, Caddy and the plugins as one `frankenphp` group, spc in a pull
+  request of its own, at most once a day, and xcaddy, libaom and libiconv each
   in one of their own. PHP stays at 8.5.12 or later
 - **The build-static.sh step retries, and only for the network.** xcaddy
   writes a new go.mod on every build, so each build verifies module sums
@@ -114,25 +114,25 @@ this project's one record of LLM involvement.
   `craft.yml`. For LibreSpeed it is what brings gd's suggested codecs,
   libavif among them; `EXPECTED_EXTENSIONS` and `REQUIRED_GD_FEATURES` are
   what pin down the result
-- **Some inputs resolve at build time.** The spc commit fixes how the
-  binary is built, not every input to it. spc takes the Go toolchain as the
-  newest release go.dev lists; openssl, zlib and most other libraries from
-  the newest GitHub release or tag that matches; and libiconv from GNU's
-  file listing. Of the libraries the apps build, libaom comes from the
-  tag `craft.yml` names, `LIBAOM_TAG` or newer, and sqlite and bzip2 from
-  fixed URLs in spc's config;
-  bzip2's config also names a `source-mirror`, sourceware's listing, which
-  spc uses only if the primary URL fails, and takes the newest bzip2 there.
-  The floating libraries are listed per app in README.md, read from the
+- **Some inputs resolve at build time.** The spc commit fixes how the binary is
+  built, not every input to it. spc takes the Go toolchain as the newest
+  release go.dev lists, and openssl, zlib and most other libraries from the
+  newest GitHub release or tag that matches. Of the libraries the apps build,
+  libaom comes from the tag `craft.yml` names, `LIBAOM_TAG` or newer, libiconv
+  from the tarball the Containerfile checks by sha256 and puts in spc's
+  download cache (spc would read GNU's file listing, which GitHub's runners
+  sometimes cannot reach), and sqlite and bzip2 from fixed URLs in spc's
+  config; bzip2's config also names a `source-mirror`, sourceware's listing,
+  which spc uses only if the primary URL fails, and takes the newest bzip2
+  there. The floating libraries are listed per app in README.md, read from the
   published carriers' `spc-cache.json` on 2026-11-13 (spc `3ba9ffa`), and
   nothing checks that list; regenerate it from a carrier's `/records` when
-  spc's pin or an app's extensions move. The floating libraries are how
-  library fixes arrive, and Trivy cannot see any of them in the binary.
-  The manifest records each input (`go`, `xcaddy` and
-  `libraries`), pinned or chosen, so the daily run rebuilds from scratch
-  and publishes when either architecture's manifest moved; and every run
-  that can publish builds without the cache, which would otherwise hold
-  what an earlier run fetched
+  spc's pin or an app's extensions move. The floating libraries are how library
+  fixes arrive, and Trivy cannot see any of them in the binary. The manifest
+  records each input (`go`, `xcaddy` and `libraries`), pinned or chosen, so the
+  daily run rebuilds from scratch and publishes when either architecture's
+  manifest moved; and every run that can publish builds without the cache,
+  which would otherwise hold what an earlier run fetched
 - **sqlite stays at 3.45.2, the release spc's config names.** Every
   `sqlite-autoconf` archive since 3.49 configures with autosetup, which
   refuses the `--with-pic` and `--enable-pic` spc passes to it, so a

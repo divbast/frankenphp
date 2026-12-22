@@ -38,6 +38,11 @@ ARG XCADDY_VERSION=v0.4.7
 # clones it with `git clone --branch`. build/pinned-libaom.sh checks what
 # spc cloned.
 ARG LIBAOM_TAG=v3.15.3
+# libiconv, by release and the sha256 of its tarball. spc would otherwise
+# read GNU's file listing for the newest one on every build, from two hosts
+# on one GNU network that GitHub's runners sometimes cannot reach.
+ARG LIBICONV_VERSION=1.19.1
+ARG LIBICONV_SHA256=9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab
 
 # cmd/frankenphp-libaom, which edits the builder's craft.yml below. The
 # builder has no Go of its own on its PATH, so the command is built here,
@@ -138,6 +143,13 @@ RUN set -eux; \
         GOPATH="${PKG_ROOT_PATH}/go-xcaddy/go" \
         "${PKG_ROOT_PATH}/go-xcaddy/bin/go" install \
         "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
+# libiconv goes into spc's download cache here, from a tarball BuildKit
+# checked, so the craft run finds it there and asks no GNU host.
+ARG LIBICONV_VERSION
+ARG LIBICONV_SHA256
+ADD --checksum=sha256:${LIBICONV_SHA256} https://mirrors.kernel.org/gnu/libiconv/libiconv-${LIBICONV_VERSION}.tar.gz /tmp/libiconv-${LIBICONV_VERSION}.tar.gz
+RUN env -C /go/src/app/dist /go/src/app/dist/spc download libiconv \
+    --custom-url="libiconv:file:///tmp/libiconv-${LIBICONV_VERSION}.tar.gz"
 # spc reads download-options from craft.yml, and build-static.sh copies
 # every line it does not rewrite, so a libaom entry under custom-git there
 # makes spc clone libaom at that entry's tag. cmd/frankenphp-libaom, built
