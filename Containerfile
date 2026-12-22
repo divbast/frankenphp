@@ -47,7 +47,7 @@ ARG LIBAOM_TAG=v3.15.3
 # cross-compiles a static binary for the target's architecture, which the
 # build stage copies in. Its module and build caches stay in /tmp, in this
 # stage alone.
-FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:96d806c2db501bfef331362e2e63e046978fe86702beae0024cf0b243eb03bbd AS libaom
+FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:77ec03a51bbf0b91b84ed3ded42b5baa3ce6943443db173c102217c4c84387cf AS libaom
 ARG TARGETARCH
 # Go's default GOPROXY falls back to the origin only on a 404 or 410; the
 # `|` also falls back on a reset stream or any other proxy error. go.sum and
