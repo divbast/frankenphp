@@ -26,7 +26,7 @@ concurrency:
 jobs:
   stall:
     name: stall
-    uses: divbast/ci/.github/workflows/stall.yml@ca6a00b2e24a9ca9a481c97d8f182e297102d953 # v9.20.0
+    uses: divbast/ci/.github/workflows/stall.yml@14f14b8fd9a662eb03079f11cfe99b177280909a # v9.22.0
     with:
       checks: '["open","stuck","renovate","lookups","flaky"]'
     # Everything stall.yml's job asks for, since a called job gets no more
@@ -43,7 +43,7 @@ jobs:
   # One slots job per tag, since each app's binary publishes on its own.
   slots-baikal:
     name: slots (baikal)
-    uses: divbast/ci/.github/workflows/stall.yml@ca6a00b2e24a9ca9a481c97d8f182e297102d953 # v9.20.0
+    uses: divbast/ci/.github/workflows/stall.yml@14f14b8fd9a662eb03079f11cfe99b177280909a # v9.22.0
     with:
       checks: '["slots"]'
       published: ghcr.io/divbast/frankenphp:baikal
@@ -64,7 +64,7 @@ jobs:
 
   slots-librespeed:
     name: slots (librespeed)
-    uses: divbast/ci/.github/workflows/stall.yml@ca6a00b2e24a9ca9a481c97d8f182e297102d953 # v9.20.0
+    uses: divbast/ci/.github/workflows/stall.yml@14f14b8fd9a662eb03079f11cfe99b177280909a # v9.22.0
     with:
       checks: '["slots"]'
       published: ghcr.io/divbast/frankenphp:librespeed
