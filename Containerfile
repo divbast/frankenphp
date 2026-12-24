@@ -143,11 +143,22 @@ RUN set -eux; \
         GOPATH="${PKG_ROOT_PATH}/go-xcaddy/go" \
         "${PKG_ROOT_PATH}/go-xcaddy/bin/go" install \
         "github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}"
-# libiconv goes into spc's download cache here, from a tarball BuildKit
-# checked, so the craft run finds it there and asks no GNU host.
+# libiconv goes into spc's download cache here, from a tarball checked
+# against its pinned sha256, so the craft run finds it there and asks no GNU
+# host. curl rather than ADD, which ends the build at the first network
+# error; -o overwrites what a failed try left.
 ARG LIBICONV_VERSION
 ARG LIBICONV_SHA256
-ADD --checksum=sha256:${LIBICONV_SHA256} https://mirrors.kernel.org/gnu/libiconv/libiconv-${LIBICONV_VERSION}.tar.gz /tmp/libiconv-${LIBICONV_VERSION}.tar.gz
+RUN set -eux; \
+    retry() { \
+        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        "$@"; \
+    }; \
+    retry curl -fsSL --proto '=https' --proto-redir '=https' \
+        -o "/tmp/libiconv-${LIBICONV_VERSION}.tar.gz" \
+        "https://mirrors.kernel.org/gnu/libiconv/libiconv-${LIBICONV_VERSION}.tar.gz"; \
+    echo "${LIBICONV_SHA256}  /tmp/libiconv-${LIBICONV_VERSION}.tar.gz" >/tmp/libiconv.sha256; \
+    sha256sum -c /tmp/libiconv.sha256
 RUN env -C /go/src/app/dist /go/src/app/dist/spc download libiconv \
     --custom-url="libiconv:file:///tmp/libiconv-${LIBICONV_VERSION}.tar.gz"
 # spc reads download-options from craft.yml, and build-static.sh copies
