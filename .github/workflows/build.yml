@@ -409,21 +409,31 @@ jobs:
       # FrankenPHP's. created is now, as this run stages it: the commit's
       # time would date a daily republish of an unchanged commit by that
       # commit.
+      # GHCR can answer "not found" for a manifest pushed seconds before, so
+      # the join gets three tries, ten seconds apart.
       - name: Stage the index
         if: steps.decide.outputs.publish == 'true'
         id: stage
         run: |
           version=$(jq -er .frankenphp /tmp/carriers/amd64/manifest.json)
           created=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          docker buildx imagetools create \
-            --metadata-file /tmp/index.json \
-            --annotation "index:org.opencontainers.image.version=${version}" \
-            --annotation "index:org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --annotation "index:org.opencontainers.image.created=${created}" \
-            --annotation "index:org.opencontainers.image.description=The FrankenPHP binary for divbast's ${APP} image, and the records of how it was built" \
-            -t "${IMAGE}:${APP}-staging" \
-            "${IMAGE}@$(cat /tmp/digest-amd64)" \
-            "${IMAGE}@$(cat /tmp/digest-arm64)"
+          for try in 1 2 3; do
+            if docker buildx imagetools create \
+              --metadata-file /tmp/index.json \
+              --annotation "index:org.opencontainers.image.version=${version}" \
+              --annotation "index:org.opencontainers.image.revision=${GITHUB_SHA}" \
+              --annotation "index:org.opencontainers.image.created=${created}" \
+              --annotation "index:org.opencontainers.image.description=The FrankenPHP binary for divbast's ${APP} image, and the records of how it was built" \
+              -t "${IMAGE}:${APP}-staging" \
+              "${IMAGE}@$(cat /tmp/digest-amd64)" \
+              "${IMAGE}@$(cat /tmp/digest-arm64)"; then
+              break
+            fi
+            if [ "${try}" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 10
+          done
           digest=$(jq -er '."containerimage.descriptor".digest' /tmp/index.json)
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
 
