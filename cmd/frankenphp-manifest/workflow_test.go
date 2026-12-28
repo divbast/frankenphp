@@ -467,7 +467,7 @@ func TestPublishGatedPerApp(t *testing.T) {
 // fetches both of its app's carriers, with no if: or continue-on-error:
 // that could pass over a missing one, before its first skopeo copy; and
 // each build leg uploads its carrier as its last step, so a leg that
-// failed at any step uploads none.
+// failed at any step, mise's second try included, uploads none.
 func TestPublishDownloadsBeforePush(t *testing.T) {
 	t.Parallel()
 	workflow := readLines(t, ".github", "workflows", "build.yml")
@@ -508,7 +508,12 @@ func TestPublishDownloadsBeforePush(t *testing.T) {
 			t.Errorf("the build job's last step has no line %q", want)
 		}
 	}
-	for _, step := range build {
+	for i, step := range build {
+		// mise's first try may fail: the step after it runs only then, and
+		// fails the job if it fails too.
+		if hasLine(step, "id: mise") && i+1 < len(build) && hasLine(build[i+1], "if: steps.mise.outcome == 'failure'") {
+			continue
+		}
 		for _, line := range trimmed(step) {
 			if strings.HasPrefix(line, "continue-on-error:") {
 				t.Errorf("a build step sets %q, so a leg could upload a carrier after a failed step", line)
