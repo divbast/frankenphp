@@ -9,6 +9,7 @@ jobs
 
 ## workflow env names
 MISE_VERSION
+GOPROXY
 
 ## workflow defaults
 run:

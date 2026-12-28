@@ -46,6 +46,9 @@ permissions: {}
 env:
   # renovate: datasource=github-releases depName=jdx/mise
   MISE_VERSION: 2026.12.20
+  # Go's default falls back to the origin only on a 404 or 410, not when
+  # the proxy times out.
+  GOPROXY: https://proxy.golang.org|direct
 
 # GitHub keeps one pending run per group, and a newer one replaces it. The
 # event in the group stops a push run replacing a pending daily or button
@@ -93,6 +96,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        id: mise
+        continue-on-error: true
+        with:
+          version: ${{ env.MISE_VERSION }}
+      # mise trusts a 404 from mise-versions.jdx.dev, which can lag a new
+      # release, and asks GitHub directly only with that off. The first try keeps
+      # the mirror, which spares GitHub's API limit.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        if: steps.mise.outcome == 'failure'
+        env:
+          MISE_USE_VERSIONS_HOST: "false"
         with:
           version: ${{ env.MISE_VERSION }}
 
