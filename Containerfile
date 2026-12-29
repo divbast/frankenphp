@@ -52,7 +52,7 @@ ARG LIBICONV_SHA256=9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91
 # cross-compiles a static binary for the target's architecture, which the
 # build stage copies in. Its module and build caches stay in /tmp, in this
 # stage alone.
-FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:6b1a8d6430a6e702d88c6f5b14a4a075e42238424c9deed02e7ac349614f2761 AS libaom
+FROM --platform=${BUILDPLATFORM} dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS libaom
 ARG TARGETARCH
 # Go's default GOPROXY falls back to the origin only on a 404 or 410; the
 # `|` also falls back on a reset stream or any other proxy error. go.sum and
