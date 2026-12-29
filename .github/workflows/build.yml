@@ -65,7 +65,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@a27acd8f1c8771e696c9761ef9a6128a687337d1 # v9.37.0
+    uses: divbast/ci/.github/workflows/lint.yml@629efe32593571e0695968bcc8555dd05994382a # v9.38.0
     with:
       # `docker build --check` reads the libaom stage's Docker Hardened
       # Image, and dhi.io answers nothing without a login.
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         id: mise
         continue-on-error: true
         with:
@@ -103,7 +103,7 @@ jobs:
       # mise trusts a 404 from mise-versions.jdx.dev, which can lag a new
       # release, and asks GitHub directly only with that off. The first try keeps
       # the mirror, which spares GitHub's API limit.
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         if: steps.mise.outcome == 'failure'
         env:
           MISE_USE_VERSIONS_HOST: "false"
@@ -258,7 +258,7 @@ jobs:
     name: merge-queue
     needs: [required]
     if: always() && github.event_name == 'merge_group' && needs.required.result == 'failure'
-    uses: divbast/ci/.github/workflows/merge-queue.yml@a27acd8f1c8771e696c9761ef9a6128a687337d1 # v9.37.0
+    uses: divbast/ci/.github/workflows/merge-queue.yml@629efe32593571e0695968bcc8555dd05994382a # v9.38.0
     permissions:
       statuses: write # set the failing status on the pull request's head commit
       pull-requests: read # read that commit from the pull request number
@@ -313,7 +313,7 @@ jobs:
       # sha256sum and docker come with the runner. No linter belongs beside
       # these write scopes, so neither does `just setup`.
       # cmd/frankenphp-manifest/workflow_test.go holds the job to this.
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: core:go aqua:casey/just
