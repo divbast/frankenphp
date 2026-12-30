@@ -65,7 +65,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@596c24068091b5ba4453b56883949788142ab15a # v9.41.0
+    uses: divbast/ci/.github/workflows/lint.yml@bde81bbddf61e2c449bf3eedfd6b72de067ddcf5 # v9.42.0
     with:
       # `docker build --check` reads the libaom stage's Docker Hardened
       # Image, and dhi.io answers nothing without a login.
@@ -258,7 +258,7 @@ jobs:
     name: merge-queue
     needs: [required]
     if: always() && github.event_name == 'merge_group' && needs.required.result == 'failure'
-    uses: divbast/ci/.github/workflows/merge-queue.yml@596c24068091b5ba4453b56883949788142ab15a # v9.41.0
+    uses: divbast/ci/.github/workflows/merge-queue.yml@bde81bbddf61e2c449bf3eedfd6b72de067ddcf5 # v9.42.0
     permissions:
       statuses: write # set the failing status on the pull request's head commit
       pull-requests: read # read that commit from the pull request number
