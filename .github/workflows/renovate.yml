@@ -39,7 +39,7 @@ permissions: {}
 jobs:
   renovate:
     name: renovate
-    uses: divbast/ci/.github/workflows/renovate.yml@f36d13b960c7bd3f54ce6d69e125e4e7455d2457 # v9.43.0
+    uses: divbast/ci/.github/workflows/renovate.yml@b85a3bb65132a51d853933a8dee425ea2b822551 # v9.46.0
     with:
       automerge: ${{ vars.FRANKENPHP_AUTOMERGE == 'enabled' }}
       # The Containerfile's libaom stage builds on a Docker Hardened Image,
