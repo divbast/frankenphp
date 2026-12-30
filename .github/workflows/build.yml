@@ -45,7 +45,7 @@ permissions: {}
 # moves it.
 env:
   # renovate: datasource=github-releases depName=jdx/mise
-  MISE_VERSION: 2026.12.21
+  MISE_VERSION: 2026.12.22
   # Go's default falls back to the origin only on a 404 or 410, not when
   # the proxy times out.
   GOPROXY: https://proxy.golang.org|direct
@@ -65,7 +65,7 @@ defaults:
 jobs:
   lint:
     name: lint
-    uses: divbast/ci/.github/workflows/lint.yml@bde81bbddf61e2c449bf3eedfd6b72de067ddcf5 # v9.42.0
+    uses: divbast/ci/.github/workflows/lint.yml@f36d13b960c7bd3f54ce6d69e125e4e7455d2457 # v9.43.0
     with:
       # `docker build --check` reads the libaom stage's Docker Hardened
       # Image, and dhi.io answers nothing without a login.
@@ -258,7 +258,7 @@ jobs:
     name: merge-queue
     needs: [required]
     if: always() && github.event_name == 'merge_group' && needs.required.result == 'failure'
-    uses: divbast/ci/.github/workflows/merge-queue.yml@bde81bbddf61e2c449bf3eedfd6b72de067ddcf5 # v9.42.0
+    uses: divbast/ci/.github/workflows/merge-queue.yml@f36d13b960c7bd3f54ce6d69e125e4e7455d2457 # v9.43.0
     permissions:
       statuses: write # set the failing status on the pull request's head commit
       pull-requests: read # read that commit from the pull request number
