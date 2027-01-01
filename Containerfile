@@ -9,7 +9,7 @@
 # The builder, by release tag and digest. Upstream rebuilds the newest
 # release's tags every night until its next release ships, and a release's
 # tag stops changing after that.
-ARG BUILDER_IMAGE=dunglas/frankenphp:static-builder-gnu-1.14.3@sha256:c3760cab0ededa95ef38f4c3b93031021a18ddaa468130cf29535224c57bf333
+ARG BUILDER_IMAGE=dunglas/frankenphp:static-builder-gnu-1.14.3@sha256:cc1eb49b04704bea4a7eecf36b8e9d51fbd497659de870ae0c217e066a32bafb
 # The binary's own roots. Unset, build-static.sh takes the newest PHP 8.5 from
 # php.net and xcaddy the newest Caddy and plugins, so two builds of one commit
 # could ship a different PHP or Caddy. build/pinned-versions.sh checks the
