@@ -45,7 +45,7 @@ permissions: {}
 # moves it.
 env:
   # renovate: datasource=github-releases depName=jdx/mise
-  MISE_VERSION: 2026.12.23
+  MISE_VERSION: 2027.1.0
   # Go's default falls back to the origin only on a 404 or 410, not when
   # the proxy times out.
   GOPROXY: https://proxy.golang.org|direct
